@@ -2,6 +2,7 @@ import * as L from './logic.js';
 import * as db from './db.js';
 import { SIZES, WEEKS, TASKS, CALL_NOW } from './data.js';
 import * as Y from './sync.js';
+import * as N from './names.js';
 import { CHANGELOG } from './changelog.js';
 
 const main = document.getElementById('main');
@@ -170,6 +171,8 @@ function viewWeek() {
         h('li', {}, h('button', { class: 'line', onclick: () => go('regelen') },
           h('b', {}, todo.length ? `${plural(todo.length, 'ding', 'dingen')} te regelen` : 'Alles van nu is geregeld'),
           todo.length > 0 && h('span', {}, `Bijvoorbeeld: ${todo[0].title.replace(/^./, c => c.toLowerCase())}`))))),
+    h('section', {}, h('h2', {}, 'Samen kiezen'), h('ul', { class: 'lines' }, h('li', {}, h('button', { class: 'line', onclick: () => go('namen') },
+      h('b', {}, 'Babynamen'), h('span', {}, namesSummary()))))),
     h('p', { class: 'fine' }, 'De teksten zijn algemene informatie en niet door een zorgverlener nagekeken. Je verloskundige kent jouw situatie.'),
   ];
 }
@@ -322,6 +325,80 @@ function viewDiary() {
   ];
 }
 
+/* ---------- babynamen ---------- */
+
+const WHO = { a: 'wie zwanger is', b: 'de partner' };
+let nameFilter = 'alles', lastVote = null;
+function namesSummary() {
+  const n = N.matches(S).length;
+  return n ? `${plural(n, 'naam', 'namen')} waar jullie allebei ja op zeiden` : 'Kies los van elkaar en ontdek wat jullie allebei mooi vinden';
+}
+const setMe = who => { lastVote = null; return change(s => { s.me = who; }); };
+
+async function vote(name, v, focus) {
+  const { me } = S;
+  const before = N.matches(S).includes(name);
+  if (!await change(s => { if (v) s.votes[me][name] = v; else delete s.votes[me][name]; })) return;
+  lastVote = v ? { me, name } : null;
+  render();
+  if (focus) document.getElementById(focus)?.focus({ preventScroll: true });
+  if (!before && N.matches(S).includes(name)) toast(`Jullie zeiden allebei ja op ${name}.`);
+}
+
+function addName() {
+  const kind = h('select', { name: 'g' }, h('option', { value: 'b' }, 'Kan allebei'), h('option', { value: 'm' }, 'Meisje'), h('option', { value: 'j' }, 'Jongen'));
+  sheet('Naam toevoegen', [
+    field('Naam', h('input', { name: 'name', required: true, maxlength: 40, autocapitalize: 'words' })), field('Voor een', kind),
+    h('p', {}, 'Je zegt meteen ja op deze naam. Je partner krijgt hem te zien bij het kiezen.'),
+  ], {
+    saveText: 'Toevoegen',
+    save: async f => {
+      const name = N.tidyName(val(f, 'name'));
+      if (!name) { toast('Gebruik alleen letters, spaties, streepjes en apostroffen.'); return false; }
+      const known = N.findName(S, name)?.name;
+      if (!known && !await change(s => { s.ownNames.push({ name, g: f.elements.g.value }); })) return false;
+      await vote(known ?? name, 'ja');
+      return true;
+    },
+  });
+}
+
+function viewNames() {
+  const head = h('header', { class: 'top' }, h('h1', {}, 'Babynamen'), h('button', { class: 'quiet', onclick: () => go('week') }, 'Terug'));
+  if (!S.me) {
+    return [head, h('section', {}, h('h2', {}, 'Wie gebruikt deze telefoon?'),
+      h('p', {}, 'Zo houdt de app jullie keuzes uit elkaar. Kies op elke telefoon iemand anders.'),
+      h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: () => setMe('a') }, 'Ik ben zwanger'),
+        h('button', { class: 'primary', onclick: () => setMe('b') }, 'Ik ben de partner')))];
+  }
+  const { me } = S;
+  const left = N.deck(S, me, nameFilter);
+  const card = left[0];
+  const both = N.matches(S), yes = N.liked(S, me).filter(n => !both.includes(n));
+  const no = Object.keys(S.votes[me]).filter(n => S.votes[me][n] === 'nee').sort((a, b) => a.localeCompare(b, 'nl'));
+  const row = (n, label, v) => h('li', { class: 'row' }, h('span', {}, n), h('button', { class: 'quiet', 'aria-label': `${n}: ${label.toLowerCase()}`, onclick: () => vote(n, v) }, label));
+  return [
+    head,
+    h('div', { class: 'choices', role: 'group', 'aria-label': 'Welke namen' }, [['alles', 'Alles'], ['m', 'Meisje'], ['j', 'Jongen']].map(([id, label]) =>
+      h('button', { 'aria-pressed': String(nameFilter === id), onclick: () => { nameFilter = id; render(); } }, label))),
+    card ? h('div', { class: 'namecard' }, h('p', { class: 'name', 'aria-live': 'polite' }, card.name),
+      S.ownNames.includes(card) && h('p', {}, 'Zelf toegevoegd'),
+      h('div', { class: 'vote' }, h('button', { id: 'nee', onclick: () => vote(card.name, 'nee', 'nee') }, 'Nee'),
+        h('button', { id: 'ja', class: 'yes', onclick: () => vote(card.name, 'ja', 'ja') }, 'Ja')))
+      : h('p', { class: 'empty' }, 'Je hebt over alle namen beslist. Voeg er zelf een toe, of haal een naam terug uit je lijst met nee.'),
+    h('div', { class: 'row' }, h('span', { class: 'soft' }, `Nog ${plural(left.length, 'naam', 'namen')}`),
+      lastVote?.me === me && h('button', { class: 'quiet', onclick: () => vote(lastVote.name, null) }, `${lastVote.name} terughalen`)),
+    h('button', { class: 'primary', onclick: addName }, 'Naam toevoegen'),
+    h('section', {}, h('h2', {}, 'Allebei ja'),
+      both.length ? h('ul', { class: 'names big' }, both.map(n => row(n, 'Toch niet', 'nee')))
+        : h('p', { class: 'soft' }, 'Nog geen. Je ziet pas dat je partner ja zei als jij dat ook doet.')),
+    yes.length > 0 && h('details', {}, h('summary', {}, `Jouw ja (${yes.length})`), h('ul', { class: 'names' }, yes.map(n => row(n, 'Toch niet', 'nee')))),
+    no.length > 0 && h('details', {}, h('summary', {}, `Jouw nee (${no.length})`), h('ul', { class: 'names' }, no.map(n => row(n, 'Toch ja', 'ja')))),
+    h('p', { class: 'fine' }, `Hier kiest ${WHO[me]}. `, h('button', { class: 'quiet', onclick: () => setMe(me === 'a' ? 'b' : 'a') }, 'Wisselen'), h('br'),
+      S.sync ? 'Jullie keuzes gaan vanzelf naar de andere telefoon.' : 'Koppel jullie telefoons bij Instellingen, of wissel hier om samen op één telefoon te kiezen.'),
+  ];
+}
+
 /* ---------- weeën ---------- */
 
 function callButton() {
@@ -418,7 +495,7 @@ function askWipe() {
 
 async function shareBackup() {
   try {
-    const state = { ...S, sync: null }; // de koppelcode hoort niet in een kopie
+    const state = { ...S, me: null, sync: null }; // de koppelcode hoort niet in een kopie
     const photos = {};
     for (const d of state.diary) if (d.photo) { const p = await db.getPhoto(Y.photoKey(d)); if (p) photos[Y.photoKey(d)] = p; }
     const name = `zwangerschap-${L.localISO()}.json`;
@@ -443,7 +520,7 @@ function pickBackup() {
     if (S.due && !confirm(`Alles op ${S.sync ? 'beide telefoons' : 'deze telefoon'} vervangen door de kopie?`)) return;
     try {
       await inQueue(async () => {
-        const next = { ...copy.state, sync: structuredClone(S.sync) };
+        const next = { ...copy.state, me: S.me, sync: structuredClone(S.sync) };
         Y.mark(S, next);
         await db.replaceAll(next, copy.photos);
         S = next;
@@ -469,8 +546,11 @@ const store = {
     const photos = edit(next);
     await db.savePhotos(next, photos?.puts, photos?.dels);
     const changed = photos && (photos.puts.length || Y.canon(Y.flatten(S)) !== Y.canon(Y.flatten(next)));
+    const had = N.matches(S);
     S = next;
     if (changed) render();
+    const fresh = photos && S.me ? N.matches(S).filter(n => !had.includes(n)) : [];
+    if (fresh.length) toast(fresh.length === 1 ? `Jullie zeiden allebei ja op ${fresh[0]}.` : `Jullie hebben ${fresh.length} nieuwe namen waar jullie allebei ja op zeiden.`);
   }),
 };
 
@@ -629,10 +709,10 @@ function render() {
   lastTab = tab;
   nav.hidden = !S.due;
   if (!S.due) { main.replaceChildren(viewStart(), versionLine()); return; }
-  const views = { week: viewWeek, afspraken: viewAppointments, regelen: viewTasks, dagboek: viewDiary, ween: viewContractions };
+  const views = { week: viewWeek, afspraken: viewAppointments, regelen: viewTasks, dagboek: viewDiary, ween: viewContractions, namen: viewNames };
   main.replaceChildren(...[views[tab]()].flat().filter(Boolean), versionLine());
   main.querySelectorAll('details').forEach(d => { d.open = opened.includes(d.querySelector('summary').textContent.split(' (')[0]); });
-  nav.replaceChildren(...TABS.map(([id, label]) => h('button', { 'aria-current': id === tab ? 'page' : null, onclick: () => go(id) }, label)));
+  nav.replaceChildren(...TABS.map(([id, label]) => h('button', { 'aria-current': id === (tab === 'namen' ? 'week' : tab) ? 'page' : null, onclick: () => go(id) }, label)));
   const strip = main.querySelector('.tape');
   if (strip) {
     const m = strip.querySelector('[aria-pressed="true"]');
@@ -651,7 +731,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 try {
-  S = { ...L.emptyState(), ...(await db.loadState()) };
+  S = Y.relearn({ ...L.emptyState(), ...(await db.loadState()) });
   render();
   syncSoon();
 } catch (e) {

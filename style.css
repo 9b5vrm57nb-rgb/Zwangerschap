@@ -96,6 +96,19 @@ footer .quiet { font-size: .9375rem; color: var(--soft); }
 #update .primary { background: var(--tape-ink); color: var(--tape); }
 #update:not(:empty) + main { padding-top: 1.25rem; }
 
+.soft { color: var(--soft); }
+.choices { display: flex; gap: 1.5rem; }
+.choices button { min-height: 2.75rem; padding: 0; border: 0; border-bottom: 4px solid transparent; background: none; }
+.choices [aria-pressed=true] { border-bottom-color: var(--tape); font-weight: 700; }
+.namecard { margin: 1rem 0 .5rem; padding: 2.25rem 1rem 1rem; border-radius: .5rem; background: var(--tape); color: var(--tape-ink); text-align: center; }
+.name { font-size: clamp(2rem, 14vw, 4rem); line-height: 1.1; font-weight: 700; letter-spacing: -.03em; }
+.vote { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; margin-top: 2rem; }
+.vote button { min-height: 4rem; border: 2px solid var(--tape-ink); border-radius: .5rem; background: none; font-size: 1.375rem; font-weight: 700; touch-action: manipulation; }
+.vote .yes { background: var(--tape-ink); color: var(--tape); }
+.vote button:focus-visible { outline-color: var(--tape-ink); }
+.names li { border-top: 1px solid var(--rule); }
+.names.big span { font-size: 1.5rem; font-weight: 700; }
+
 .start { margin-top: 12vh; }
 .start > p { margin: 1rem 0; }
 .start .note { padding: .9rem 1rem; background: var(--tape); color: var(--tape-ink); border-radius: .5rem; }

@@ -63,8 +63,11 @@ const isDate = x => /^\d{4}-\d{2}-\d{2}$/.test(x) && !Number.isNaN(dayNumber(x))
 
 export const emptyState = () => ({
   due: '', phone: '', callRule: '', appointments: [], tasks: [], done: {}, diary: [], contractions: [], running: null, sync: null,
+  // me: wie deze telefoon gebruikt (a = zwanger, b = partner); blijft op dit toestel.
+  ownNames: [], votes: { a: {}, b: {} }, me: null,
 });
 
+const votes = v => Object.fromEntries(Object.entries(isObj(v) ? v : {}).filter(([, x]) => x === 'ja' || x === 'nee'));
 // Neem alleen over wat we kennen en wat klopt; voor een kopie en voor de andere telefoon.
 export function cleanState(s) {
   return {
@@ -81,6 +84,8 @@ export function cleanState(s) {
     })),
     contractions: list(s.contractions).filter(c => c.start > 0 && c.end >= c.start).map(c => ({ start: c.start, end: c.end })),
     running: s.running > 0 ? s.running : null,
+    ownNames: list(s.ownNames).filter(n => str(n.name, 40)).map(n => ({ name: str(n.name, 40), g: ['m', 'j'].includes(n.g) ? n.g : 'b' })),
+    votes: { a: votes(s.votes?.a), b: votes(s.votes?.b) },
   };
 }
 

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as Y from '../js/sync.js';
 import { emptyState } from '../js/logic.js';
+import * as N from '../js/names.js';
 
 const phone = (t, extra) => { const s = { ...emptyState(), due: '2027-04-18', ...extra }; s.sync = Y.newLink(s, 'x', t); return s; };
 const edit = (s, f, now) => { const n = structuredClone(s); f(n); Y.mark(s, n, now); return n; };
@@ -55,4 +56,29 @@ test('versleuteling en koppelcode', async () => {
   const other = await Y.keysFor(Y.newSecret());
   await assert.rejects(Y.unseal(other, row));
   await assert.rejects(Y.unseal(keys, { ...row, k: 'f'.repeat(64) }));
+});
+test('namen: los kiezen, samen een lijst', () => {
+  assert.equal(new Set(N.NAMES.map(n => n.name)).size, N.NAMES.length);
+  for (const n of N.NAMES) assert.equal(N.tidyName(n.name), n.name);
+  assert.equal(N.tidyName(' anne-fleur '), 'Anne-fleur');
+  for (const bad of ['', '__proto__', '<b>', '123']) assert.equal(N.tidyName(bad), null);
+  const s = phone(1, {});
+  const a = { ...edit(s, x => { x.votes.a.Emma = 'ja'; x.votes.a.Noah = 'ja'; x.ownNames.push({ name: 'Zilver', g: 'b' }); }, 100), me: 'a' };
+  const b = { ...edit(s, x => { x.votes.b.Emma = 'ja'; x.votes.b.Noah = 'nee'; }, 120), me: 'b' };
+  const b2 = Y.merge(b, rows(a, ['na:Emma', 'na:Noah', 'e:Zilver'])).next;
+  assert.deepEqual(N.matches(b2), ['Emma']);
+  assert.equal(b2.me, 'b');
+  assert.equal(N.deck(b2, 'b', 'm')[0].name, 'Zilver');
+  assert.ok(!N.deck(b2, 'b', 'alles').some(n => n.name === 'Emma'));
+});
+test('bijwerken vanaf een versie die namen niet kende, wist niets', () => {
+  const a = edit(phone(1, {}), x => { x.votes.a.Emma = 'ja'; }, 100);
+  const old = phone(1, {}); // versie 1.3: heeft de regel gezien, maar niet bewaard
+  delete old.sync.kinds; old.sync.since = 7; old.sync.meta['na:Emma'] = { t: 100, nr: 1 };
+  const up = Y.relearn(old);
+  assert.equal(up.sync.since, 0);
+  const n = Y.merge(up, rows(a, ['na:Emma'])).next;
+  assert.equal(n.votes.a.Emma, 'ja');
+  assert.ok(!n.sync.meta['na:Emma'].dirty);
+  assert.equal(Y.relearn(n), n);
 });

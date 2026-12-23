@@ -1,5 +1,9 @@
 // Nieuwste versie bovenaan. Het nummer moet gelijk zijn aan VERSION in sw.js.
 export const CHANGELOG = [
+  { version: '1.4', date: '2026-12-23', items: [
+    'Samen babynamen kiezen. Je vindt het onderaan bij Week. Jullie kiezen los van elkaar en zien een naam pas als jullie allebei ja zeiden.',
+    'Je kunt ook zelf namen toevoegen.',
+  ] },
   { version: '1.3', date: '2026-12-23', items: [
     'Jullie telefoons kunnen vanzelf gelijk lopen, ook met foto’s. Maak bij Instellingen een koppelcode en vul die in op de andere telefoon.',
     'Alles wordt op je telefoon versleuteld. Alleen wie de koppelcode heeft, kan het lezen.',

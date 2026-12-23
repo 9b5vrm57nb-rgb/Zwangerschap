@@ -6,6 +6,7 @@ Een zwangerschapsapp voor twee, als webapp voor op het beginscherm. Zonder accou
 - **Afspraken**: controles en echo's, met vragenlijst en notities
 - **Regelen**: checklist voor Nederland, plus eigen taken
 - **Dagboek**: tekst en (buik)foto's
+- **Babynamen** (via Week): los van elkaar kiezen, met een lijst van namen waar jullie allebei ja op zeiden
 - **Weeën**: timer, en wanneer je moet bellen
 - **Instellingen**: datum, telefoonnummer, kopie maken of openen, alles wissen
 

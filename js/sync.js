@@ -21,13 +21,16 @@ export function flatten(s) {
   Object.keys(s.done).forEach(id => { r[`v:${id}`] = true; });
   s.contractions.forEach(c => { r[`c:${c.start}`] = c; });
   s.diary.forEach(d => { r[`d:${d.id}`] = d; if (d.photo) r[`p:${photoKey(d)}`] = 1; });
+  s.ownNames.forEach(n => { r[`e:${n.name}`] = n; });
+  for (const who of ['a', 'b']) for (const [n, v] of Object.entries(s.votes[who])) r[`n${who}:${n}`] = v;
   return r;
 }
 function unflatten(r) {
   const of = p => Object.keys(r).filter(k => k.startsWith(p)).sort().map(k => r[k]);
+  const map = p => Object.fromEntries(Object.keys(r).filter(k => k.startsWith(p)).map(k => [k.slice(p.length), r[k]]));
   return cleanState({
     ...r.s, running: r.r, appointments: of('a:'), tasks: of('t:'), contractions: of('c:'), diary: of('d:'),
-    done: Object.fromEntries(Object.keys(r).filter(k => k.startsWith('v:')).map(k => [k.slice(2), true])),
+    done: map('v:'), ownNames: of('e:'), votes: { a: map('na:'), b: map('nb:') },
   });
 }
 
@@ -39,9 +42,18 @@ export function mark(prev, next, now = Date.now()) {
     if (canon(a[k]) !== canon(b[k])) meta[k] = { t: Math.max(now, (meta[k]?.t ?? 0) + 1), nr: meta[k]?.nr ?? 0, dirty: true };
   }
 }
+/* Verhoog KINDS als er een nieuw soort regel bijkomt. Een oudere app heeft die regels wel gezien maar
+   weggegooid; na het bijwerken vergeet hij dat en haalt hij alles opnieuw op, zonder iets te wissen. */
+const KINDS = 2;
+export function relearn(state) {
+  if (!state.sync || state.sync.kinds === KINDS) return state;
+  const have = flatten(state), sync = structuredClone(state.sync);
+  for (const k of Object.keys(sync.meta)) if (!(k in have) && !sync.meta[k].dirty) delete sync.meta[k];
+  return { ...state, sync: { ...sync, since: 0, kinds: KINDS } };
+}
 // t = 0 voor wie aansluit: bij verschil gaan de gegevens van de ander dan voor.
 export const newLink = (state, secret, t) => ({
-  secret, since: 0, last: 0,
+  kinds: KINDS, secret, since: 0, last: 0,
   meta: Object.fromEntries(Object.keys(flatten(state)).map(k => [k, { t, nr: 0, dirty: true }])),
 });
 
@@ -62,7 +74,7 @@ export function merge(state, rows) {
       if (isPhoto && !v) { dels.add(k.slice(2)); puts.delete(k.slice(2)); }
     } else meta[k] = { t: m.t, nr, dirty: !(t === m.t && theirs === mine) };
   }
-  const next = { ...unflatten(local), sync };
+  const next = { ...unflatten(local), me: state.me, sync };
   // Is een foto elders weggehaald, maar gebruikt de winnende dagboekregel hem nog? Dan blijft hij.
   for (const d of next.diary) {
     const id = d.photo && photoKey(d);

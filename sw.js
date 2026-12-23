@@ -1,7 +1,7 @@
 // Verhoog VERSION bij elke wijziging en beschrijf die in js/changelog.js.
-const VERSION = 'zwanger-1.3';
+const VERSION = 'zwanger-1.4';
 const FILES = ['./', 'style.css', 'manifest.webmanifest', 'fonts/familjen.woff2',
-  'js/app.js', 'js/changelog.js', 'js/data.js', 'js/db.js', 'js/logic.js', 'js/sync.js',
+  'js/app.js', 'js/changelog.js', 'js/data.js', 'js/db.js', 'js/logic.js', 'js/names.js', 'js/sync.js',
   'icons/180.png', 'icons/192.png', 'icons/512.png'];
 
 self.addEventListener('install', e => {
