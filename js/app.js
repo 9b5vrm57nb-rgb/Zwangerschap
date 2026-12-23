@@ -1,6 +1,7 @@
 import * as L from './logic.js';
 import * as db from './db.js';
 import { SIZES, WEEKS, TASKS, CALL_NOW } from './data.js';
+import * as Y from './sync.js';
 import { CHANGELOG } from './changelog.js';
 
 const main = document.getElementById('main');
@@ -43,17 +44,21 @@ function toast(text) {
   toastTimer = setTimeout(() => t.classList.remove('on'), 4000);
 }
 
-// Past een kopie aan en neemt die pas over als het opslaan is gelukt.
+// Past een kopie aan en neemt die pas over als het opslaan is gelukt. Alles gaat op volgorde.
 let queue = Promise.resolve();
+function inQueue(work) {
+  const job = queue.then(work);
+  queue = job.catch(() => {});
+  return job;
+}
 function change(edit, store = db.saveState) {
-  const job = queue.then(async () => {
+  return inQueue(async () => {
     const next = structuredClone(S);
     edit(next);
+    Y.mark(S, next);
     await store(next);
     S = next;
-  });
-  queue = job.catch(() => {});
-  return job.then(() => { render(); return true; }, e => {
+  }).then(() => { render(); syncSoon(800); return true; }, e => {
     console.error(e);
     toast('Opslaan is niet gelukt. Maak ruimte vrij op je telefoon en probeer het opnieuw.');
     return false;
@@ -109,14 +114,15 @@ function viewStart() {
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   return h('section', { class: 'start' },
     h('h1', {}, 'Hoe ver zijn jullie?'),
-    h('p', {}, 'Vul één datum in, dan rekent de app de weken uit. Alles blijft op deze telefoon.'),
+    h('p', {}, 'Vul één datum in, dan rekent de app de weken uit. Alles blijft op deze telefoon, tot je hem zelf koppelt aan die van je partner.'),
     !standalone && h('p', { class: 'note' }, 'Zet de app eerst op je beginscherm (deelknop of menu van je browser) en open hem daar. Op een iPhone nemen je gegevens die stap niet mee.'),
     h('form', { onsubmit: async e => {
       e.preventDefault();
       const due = readDue(e.target);
       if (due && await change(s => { s.due = due; })) { scrollTo(0, 0); navigator.storage?.persist?.(); }
     } }, dueFields(), h('button', { class: 'primary' }, 'Beginnen')),
-    h('button', { class: 'quiet', onclick: pickBackup }, 'Kopie van een andere telefoon openen'));
+    h('div', { class: 'actions' }, h('button', { class: 'quiet', onclick: joinLink }, 'Koppelcode van je partner invullen'),
+      h('button', { class: 'quiet', onclick: pickBackup }, 'Kopie openen')));
 }
 
 /* ---------- week ---------- */
@@ -270,11 +276,13 @@ async function editDiary(d) {
   const isNew = !d;
   d ??= { id: newId(), date: L.localISO(), text: '', photo: false };
   let photo;
-  try { photo = d.photo ? await db.getPhoto(d.id) : null; } catch { toast('De foto kan niet worden geladen.'); return; }
+  try { photo = d.photo ? await db.getPhoto(Y.photoKey(d)) : null; } catch { toast('De foto kan niet worden geladen.'); return; }
+  const before = photo;
+  const pending = d.photo && !photo; // staat nog op de andere telefoon
   let loading = null;
   const preview = h('div', { class: 'preview' });
   const show = () => preview.replaceChildren(...(photo ? [h('img', { src: photo, alt: 'Gekozen foto' }),
-    h('button', { type: 'button', class: 'quiet red', onclick: () => { photo = null; show(); } }, 'Foto weghalen')] : []));
+    h('button', { type: 'button', class: 'quiet red', onclick: () => { photo = null; show(); } }, 'Foto weghalen')] : pending ? ['De foto is nog niet opgehaald van de andere telefoon.'] : []));
   show();
   sheet(isNew ? 'Nieuw in het dagboek' : 'Dagboek wijzigen', [
     field('Datum', h('input', { type: 'date', name: 'date', required: true, value: d.date })),
@@ -287,12 +295,14 @@ async function editDiary(d) {
   ], {
     save: async f => {
       await loading;
-      const item = { id: d.id, date: f.elements.date.value, text: val(f, 'text'), photo: !!photo };
-      if (!item.text && !photo) { toast('Schrijf iets op of kies een foto.'); return false; }
-      return change(s => { s.diary = [...s.diary.filter(x => x.id !== d.id), item]; }, s => db.saveWithPhoto(s, d.id, photo));
+      const same = pending ? !photo : photo === before;
+      const item = { id: d.id, date: f.elements.date.value, text: val(f, 'text'), photo: same ? d.photo : photo ? newId() : false };
+      if (!item.text && !item.photo) { toast('Schrijf iets op of kies een foto.'); return false; }
+      return change(s => { s.diary = [...s.diary.filter(x => x.id !== d.id), item]; },
+        s => db.savePhotos(s, same || !photo ? [] : [[item.photo, photo]], same || !d.photo ? [] : [Y.photoKey(d)]));
     },
     remove: isNew ? null : () => confirm('Deze dag uit het dagboek verwijderen?')
-      && change(s => { s.diary = s.diary.filter(x => x.id !== d.id); }, s => db.saveWithPhoto(s, d.id, null)),
+      && change(s => { s.diary = s.diary.filter(x => x.id !== d.id); }, s => db.savePhotos(s, [], d.photo ? [Y.photoKey(d)] : [])),
   });
 }
 
@@ -303,7 +313,7 @@ function viewDiary() {
     items.length ? h('ul', { class: 'items' }, items.map(d => {
       const g = L.gestation(S.due, d.date);
       const img = d.photo && h('img', { class: 'photo', alt: `Foto van ${longDate(d.date)}` });
-      if (img) db.getPhoto(d.id).then(p => { if (p) img.src = p; }).catch(() => {});
+      if (img) db.getPhoto(Y.photoKey(d)).then(p => { if (p) img.src = p; }).catch(() => {});
       return h('li', { class: 'item' },
         h('div', { class: 'row' }, h('h3', {}, longDate(d.date), g.days >= 0 && g.week <= 42 && h('span', { class: 'wk' }, `week ${g.week}`)),
           h('button', { class: 'quiet', 'aria-label': `${longDate(d.date)} wijzigen`, onclick: () => editDiary(d) }, 'Wijzigen')),
@@ -379,8 +389,9 @@ function openSettings() {
     },
   });
   dlg.append(
-    h('section', {}, h('h2', {}, 'Kopie voor je partner of als reserve'),
-      h('p', {}, 'De kopie bevat alles, ook foto’s. Stuur hem alleen naar elkaar. Wijzigingen daarna gaan niet vanzelf mee, en openen vervangt alles op die telefoon.'),
+    linkSection(dlg),
+    h('section', {}, h('h2', {}, 'Reservekopie'),
+      h('p', {}, `Een bestand met alles, ook foto’s. Het is niet versleuteld, dus bewaar het op een veilige plek. Openen vervangt alles op ${S.sync ? 'beide telefoons' : 'deze telefoon'}.`),
       h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: shareBackup }, 'Kopie maken'),
         h('button', { class: 'quiet', onclick: pickBackup }, 'Kopie openen'))),
     h('section', {}, h('h2', {}, 'Alles wissen'),
@@ -389,11 +400,16 @@ function openSettings() {
 }
 
 function askWipe() {
-  sheet('Alles wissen?', [h('p', {}, 'Dit kan niet ongedaan worden gemaakt.')], {
+  sheet('Alles wissen?', [h('p', {}, 'Dit kan niet ongedaan worden gemaakt.'),
+    S.sync && h('div', { class: 'checks' }, h('label', {}, h('input', { type: 'checkbox', name: 'online' }),
+      h('span', {}, 'Wis ook de online gegevens. De koppeling stopt dan en de andere telefoon houdt wat daarop staat.')))], {
     saveText: 'Alles wissen', danger: true,
-    save: async () => {
-      try { await queue; await db.wipe(); } catch { toast('Wissen is niet gelukt. Probeer het opnieuw.'); return false; }
-      S = L.emptyState(); tab = 'week'; shownWeek = null;
+    save: async f => {
+      if (S.sync && f.elements.online.checked) {
+        try { await Y.deleteRoom(S.sync.secret); } catch { toast('Online wissen is niet gelukt. Er is niets gewist. Controleer je internet en probeer het opnieuw.'); return false; }
+      }
+      try { await inQueue(async () => { await db.wipe(); S = L.emptyState(); }); } catch { toast('Wissen is niet gelukt. Probeer het opnieuw.'); return false; }
+      tab = 'week'; shownWeek = null;
       render(); toast('Alles is gewist.');
       return true;
     },
@@ -402,9 +418,9 @@ function askWipe() {
 
 async function shareBackup() {
   try {
-    const state = S;
+    const state = { ...S, sync: null }; // de koppelcode hoort niet in een kopie
     const photos = {};
-    for (const d of state.diary) if (d.photo) { const p = await db.getPhoto(d.id); if (p) photos[d.id] = p; }
+    for (const d of state.diary) if (d.photo) { const p = await db.getPhoto(Y.photoKey(d)); if (p) photos[Y.photoKey(d)] = p; }
     const name = `zwangerschap-${L.localISO()}.json`;
     const file = new File([JSON.stringify({ app: 'zwangerschap', version: 1, state, photos })], name, { type: 'application/json' });
     if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
@@ -424,15 +440,141 @@ function pickBackup() {
     if (!file) return;
     let copy;
     try { copy = L.readBackup(JSON.parse(await file.text())); } catch { toast('Dit bestand is geen kopie van deze app.'); return; }
-    if (S.due && !confirm('Alles op deze telefoon vervangen door de kopie?')) return;
-    try { await queue; await db.replaceAll(copy.state, copy.photos); } catch { toast('Openen is niet gelukt. Er is niets veranderd.'); return; }
-    S = copy.state; shownWeek = null;
+    if (S.due && !confirm(`Alles op ${S.sync ? 'beide telefoons' : 'deze telefoon'} vervangen door de kopie?`)) return;
+    try {
+      await inQueue(async () => {
+        const next = { ...copy.state, sync: structuredClone(S.sync) };
+        Y.mark(S, next);
+        await db.replaceAll(next, copy.photos);
+        S = next;
+      });
+    } catch { toast('Openen is niet gelukt. Er is niets veranderd.'); return; }
+    shownWeek = null;
+    syncSoon();
     navigator.storage?.persist?.();
     document.querySelectorAll('dialog').forEach(d => d.close());
     render(); toast('Kopie geopend.');
   } });
   document.body.append(input);
   input.click();
+}
+
+/* ---------- gelijk lopen ---------- */
+
+const store = {
+  get: () => S,
+  getPhoto: db.getPhoto,
+  commit: edit => inQueue(async () => {
+    const next = structuredClone(S);
+    const photos = edit(next);
+    await db.savePhotos(next, photos?.puts, photos?.dels);
+    const changed = photos && (photos.puts.length || Y.canon(Y.flatten(S)) !== Y.canon(Y.flatten(next)));
+    S = next;
+    if (changed) render();
+  }),
+};
+
+let syncing = false, again = false, syncTimer, syncError = '';
+function syncSoon(ms = 0) {
+  if (!S.sync) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(syncNow, ms);
+}
+async function syncNow() {
+  if (!S.sync) return;
+  if (syncing) { again = true; return; }
+  syncing = true;
+  const { secret } = S.sync;
+  try {
+    const result = await Y.syncOnce(store);
+    if (result === 'vol' && syncError !== 'vol') toast('De online opslag is vol. Nieuwe wijzigingen gaan niet meer naar de andere telefoon. Haal wat foto’s uit het dagboek.');
+    syncError = result === 'vol' ? 'vol' : '';
+    if (result === 'weg' && S.sync?.secret === secret) {
+      await unlink();
+      toast('De koppeling is gestopt. Alles staat nog op deze telefoon.');
+    }
+  } catch (e) {
+    console.warn('Gelijk lopen lukt nu niet:', e.message);
+    if (syncError !== 'vol') syncError = 'verbinding';
+  }
+  syncing = false;
+  if (again) { again = false; syncSoon(); }
+}
+const unlink = () => store.commit(s => { s.sync = null; });
+setInterval(() => { if (!document.hidden) syncSoon(); }, 10000);
+addEventListener('online', () => syncSoon());
+document.addEventListener('visibilitychange', () => syncSoon());
+
+function linkStatus() {
+  const dirty = Object.values(S.sync.meta).some(m => m.dirty);
+  const last = S.sync.last ? `Laatst gelijk op ${when(L.localMinute(new Date(S.sync.last)))}.` : 'Nog niet eerder gelijk.';
+  if (syncError === 'vol') return `De online opslag is vol. ${last}`;
+  if (syncError) return `Geen verbinding. De app probeert het vanzelf opnieuw. ${last}`;
+  return dirty ? `Bezig met bijwerken. ${last}` : last;
+}
+
+function linkSection(dlg) {
+  if (S.sync) {
+    return h('section', {}, h('h2', {}, 'Samen gebruiken'), h('p', {}, `Deze telefoon is gekoppeld. ${linkStatus()}`),
+      h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: showCode }, 'Koppelcode tonen'),
+        h('button', { class: 'quiet red', onclick: async () => {
+          if (!confirm('De koppeling stoppen? De online gegevens worden gewist. Beide telefoons houden wat er nu op staat.')) return;
+          const { secret } = S.sync;
+          try { await Y.deleteRoom(secret); await unlink(); } catch { toast('Stoppen is niet gelukt. Controleer je internet en probeer het opnieuw.'); return; }
+          dlg.close(); toast('De koppeling is gestopt.');
+        } }, 'Koppeling stoppen')));
+  }
+  return h('section', {}, h('h2', {}, 'Samen gebruiken'),
+    h('p', {}, 'Laat twee telefoons vanzelf gelijk lopen. Alles wordt op je telefoon versleuteld en daarna online bewaard. Alleen wie de koppelcode heeft, kan het lezen.'),
+    h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: async e => {
+      const button = e.target;
+      button.disabled = true;
+      try {
+        const secret = Y.newSecret();
+        if (!await Y.createRoom(secret)) { toast('Er kan geen koppeling meer bij. Stop eerst een oude koppeling.'); return; }
+        await store.commit(s => { s.sync = Y.newLink(s, secret, Date.now()); });
+        syncSoon(); dlg.close(); showCode();
+      } catch (err) { console.error(err); toast('Koppelen is niet gelukt. Controleer je internet en probeer het opnieuw.'); } finally { button.disabled = false; }
+    } }, 'Koppelcode maken'), h('button', { class: 'quiet', onclick: () => { dlg.close(); joinLink(); } }, 'Koppelcode invullen')));
+}
+
+function showCode() {
+  const code = Y.codeOf(S.sync.secret);
+  sheet('Koppelcode', [
+    h('p', {}, 'Stuur deze code naar je partner. In de app op de andere telefoon: tik op het beginscherm of bij Instellingen op Koppelcode invullen en plak de code.'),
+    h('p', { class: 'code' }, code),
+    h('p', {}, 'Wie deze code heeft, kan alles lezen en wijzigen. Deel hem alleen met elkaar en verwijder daarna het bericht. Bewaar de code op een veilige plek: raakt je telefoon kwijt, dan haal je hiermee alles terug.'),
+  ], {
+    saveText: navigator.share ? 'Code versturen' : 'Code kopiëren',
+    save: async () => {
+      try {
+        if (navigator.share) await navigator.share({ text: code });
+        else { await navigator.clipboard.writeText(code); toast('Code gekopieerd.'); }
+      } catch (e) { if (e.name !== 'AbortError') toast('Dat is niet gelukt. Houd de code ingedrukt om hem te kopiëren.'); }
+      return false;
+    },
+  });
+}
+
+function joinLink() {
+  sheet('Koppelcode invullen', [
+    field('Code van je partner', h('textarea', { name: 'code', rows: 3, required: true, autocapitalize: 'off', autocomplete: 'off', spellcheck: 'false' })),
+    S.due && h('p', {}, 'Wat op deze telefoon staat, komt erbij. Is iets op beide telefoons verschillend, dan gaat de versie van je partner voor.'),
+  ], {
+    saveText: 'Koppelen',
+    save: async f => {
+      const secret = Y.readCode(val(f, 'code'));
+      if (!secret) { toast('Deze code klopt niet. Plak de hele code, die begint met "zwanger."'); return false; }
+      try {
+        if (!await Y.roomExists(secret)) { toast('Deze koppeling bestaat niet meer. Vraag je partner om een nieuwe code.'); return false; }
+        await store.commit(s => { s.sync = Y.newLink(s, secret, 0); });
+      } catch { toast('Koppelen is niet gelukt. Controleer je internet en probeer het opnieuw.'); return false; }
+      navigator.storage?.persist?.();
+      toast('Gekoppeld. De gegevens worden opgehaald.');
+      syncSoon();
+      return true;
+    },
+  });
 }
 
 /* ---------- versie ---------- */
@@ -511,6 +653,7 @@ document.addEventListener('visibilitychange', () => {
 try {
   S = { ...L.emptyState(), ...(await db.loadState()) };
   render();
+  syncSoon();
 } catch (e) {
   console.error(e);
   main.replaceChildren(h('p', { class: 'empty' }, 'De opslag op dit toestel is niet bereikbaar. Gebruik geen privévenster en open de app opnieuw.'));

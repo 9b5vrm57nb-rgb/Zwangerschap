@@ -1,0 +1,58 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as Y from '../js/sync.js';
+import { emptyState } from '../js/logic.js';
+
+const phone = (t, extra) => { const s = { ...emptyState(), due: '2027-04-18', ...extra }; s.sync = Y.newLink(s, 'x', t); return s; };
+const edit = (s, f, now) => { const n = structuredClone(s); f(n); Y.mark(s, n, now); return n; };
+const rows = (s, ks) => { const f = Y.flatten(s); return ks.map((k, i) => ({ k, t: s.sync.meta[k].t, v: k[0] === 'p' && f[k] ? 'data' : f[k] ?? null, nr: i + 1 })); };
+const app = (id, title) => ({ id, title, when: '2027-01-01T10:00', place: '', notes: '', questions: [] });
+
+test('laatste wijziging wint op beide telefoons', () => {
+  const start = phone(1, { appointments: [app('a', 'oud')] });
+  const a = edit(start, s => { s.appointments[0].title = 'A'; }, 100);
+  const b = edit(start, s => { s.appointments[0].title = 'B'; s.done.nipt = true; }, 200);
+  const a2 = Y.merge(a, rows(b, ['a:a', 'v:nipt'])).next;
+  const b2 = Y.merge(b, rows(a, ['a:a'])).next;
+  assert.equal(a2.appointments[0].title, 'B');
+  assert.equal(b2.appointments[0].title, 'B');
+  assert.ok(a2.done.nipt);
+  assert.ok(b2.sync.meta['a:a'].dirty, 'de winnaar stuurt opnieuw');
+  assert.ok(!a2.sync.meta['a:a'].dirty);
+});
+test('gelijk tijdstip geeft overal dezelfde uitkomst', () => {
+  const s = phone(1, { appointments: [app('a', 'oud')] });
+  const a = edit(s, x => { x.appointments[0].title = 'A'; }, 100), b = edit(s, x => { x.appointments[0].title = 'B'; }, 100);
+  assert.equal(Y.merge(a, rows(b, ['a:a'])).next.appointments[0].title, Y.merge(b, rows(a, ['a:a'])).next.appointments[0].title);
+});
+test('verwijderen gaat mee; aansluiten overschrijft niets', () => {
+  const s = phone(5, { appointments: [app('a', 'x')] });
+  const gone = edit(s, x => { x.appointments = []; }, 50);
+  const joiner = phone(0, { due: '2027-04-20', appointments: [app('a', 'x'), app('b', 'eigen')] });
+  const n = Y.merge(joiner, rows(gone, ['a:a', 's'])).next;
+  assert.deepEqual(n.appointments.map(x => x.id), ['b']);
+  assert.equal(n.due, '2027-04-18');
+  assert.ok(n.sync.meta['a:b'].dirty);
+});
+test('foto blijft als de winnende dagboekregel hem nog gebruikt', () => {
+  const s = phone(1, { diary: [{ id: 'd', date: '2026-12-01', text: '', photo: 'foto1' }] });
+  const removed = edit(s, x => { x.diary[0].photo = false; }, 100);
+  const kept = edit(s, x => { x.diary[0].text = 'mooi'; }, 200);
+  const m = Y.merge(kept, rows(removed, ['d:d', 'p:foto1']));
+  assert.deepEqual(m.dels, []);
+  assert.ok(m.next.sync.meta['p:foto1'].dirty);
+  const m2 = Y.merge(s, rows(removed, ['d:d', 'p:foto1']));
+  assert.deepEqual(m2.dels, ['foto1']);
+});
+test('versleuteling en koppelcode', async () => {
+  const secret = Y.newSecret();
+  assert.equal(Y.readCode(`Hoi! ${Y.codeOf(secret)}\n`), secret);
+  assert.equal(Y.readCode('zwanger.kort'), null);
+  const keys = await Y.keysFor(secret);
+  const row = await Y.seal(keys, { k: 'a:1', t: 3, v: 'geheim é' });
+  assert.ok(!atob(row.d).includes('geheim'));
+  assert.deepEqual(await Y.unseal(keys, { ...row, nr: 9 }), { k: 'a:1', t: 3, v: 'geheim é', nr: 9 });
+  const other = await Y.keysFor(Y.newSecret());
+  await assert.rejects(Y.unseal(other, row));
+  await assert.rejects(Y.unseal(keys, { ...row, k: 'f'.repeat(64) }));
+});

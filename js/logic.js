@@ -62,31 +62,36 @@ const list = x => (Array.isArray(x) ? x.filter(isObj) : []);
 const isDate = x => /^\d{4}-\d{2}-\d{2}$/.test(x) && !Number.isNaN(dayNumber(x));
 
 export const emptyState = () => ({
-  due: '', phone: '', callRule: '', appointments: [], tasks: [], done: {}, diary: [], contractions: [], running: null,
+  due: '', phone: '', callRule: '', appointments: [], tasks: [], done: {}, diary: [], contractions: [], running: null, sync: null,
 });
 
-// Een kopie komt uit een bestand: neem alleen over wat we kennen en wat klopt.
-export function readBackup(raw) {
-  if (!isObj(raw) || raw.app !== 'zwangerschap' || !isObj(raw.state) || !isDate(raw.state.due)) {
-    throw new Error('Dit is geen kopie van deze app.');
-  }
-  const s = raw.state;
-  const state = {
-    ...emptyState(), due: s.due, phone: str(s.phone, 40), callRule: str(s.callRule),
+// Neem alleen over wat we kennen en wat klopt; voor een kopie en voor de andere telefoon.
+export function cleanState(s) {
+  return {
+    ...emptyState(), due: isDate(s.due) ? s.due : '', phone: str(s.phone, 40), callRule: str(s.callRule),
     appointments: list(s.appointments).filter(a => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(a.when)).map(a => ({
       id: str(a.id, 60), title: str(a.title), when: a.when, place: str(a.place), notes: str(a.notes),
       questions: list(a.questions).map(q => ({ text: str(q.text), done: !!q.done })),
     })),
     tasks: list(s.tasks).map(t => ({ id: str(t.id, 60), title: str(t.title) })),
     done: Object.fromEntries(Object.entries(isObj(s.done) ? s.done : {}).filter(([, v]) => v === true)),
+    // photo is false, een fotonummer, of true (oude vorm: het nummer is dat van de regel zelf)
     diary: list(s.diary).filter(d => isDate(d.date)).map(d => ({
-      id: str(d.id, 60), date: d.date, text: str(d.text), photo: !!d.photo,
+      id: str(d.id, 60), date: d.date, text: str(d.text), photo: d.photo === true || str(d.photo, 60) || false,
     })),
     contractions: list(s.contractions).filter(c => c.start > 0 && c.end >= c.start).map(c => ({ start: c.start, end: c.end })),
+    running: s.running > 0 ? s.running : null,
   };
+}
+
+export function readBackup(raw) {
+  if (!isObj(raw) || raw.app !== 'zwangerschap' || !isObj(raw.state) || !isDate(raw.state.due)) {
+    throw new Error('Dit is geen kopie van deze app.');
+  }
+  const state = { ...cleanState(raw.state), running: null };
   const photos = Object.entries(isObj(raw.photos) ? raw.photos : {})
     .filter(([, v]) => typeof v === 'string' && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(v));
   const have = new Set(photos.map(([k]) => k));
-  state.diary.forEach(d => { d.photo = d.photo && have.has(d.id); });
+  state.diary.forEach(d => { if (!have.has(d.photo === true ? d.id : d.photo)) d.photo = false; });
   return { state, photos };
 }

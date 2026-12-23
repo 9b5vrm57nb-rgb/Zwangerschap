@@ -20,9 +20,10 @@ export const loadState = () => run(['state'], 'readonly', s => s('state').get('m
 export const saveState = state => run(['state'], 'readwrite', s => s('state').put(state, 'main'));
 export const getPhoto = id => run(['photos'], 'readonly', s => s('photos').get(id));
 
-// Dagboekregel en foto samen, zodat nooit de helft bewaard blijft.
-export const saveWithPhoto = (state, id, photo) => run(['state', 'photos'], 'readwrite', s => {
-  if (photo) s('photos').put(photo, id); else s('photos').delete(id);
+// Gegevens en foto's samen, zodat nooit de helft bewaard blijft.
+export const savePhotos = (state, puts = [], dels = []) => run(['state', 'photos'], 'readwrite', s => {
+  dels.forEach(id => s('photos').delete(id));
+  puts.forEach(([id, p]) => s('photos').put(p, id));
   s('state').put(state, 'main');
 });
 export const replaceAll = (state, photos) => run(['state', 'photos'], 'readwrite', s => {

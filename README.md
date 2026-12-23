@@ -11,7 +11,11 @@ Een zwangerschapsapp voor twee, als webapp voor op het beginscherm. Zonder accou
 
 ## Gegevens
 
-Alles staat in de browseropslag (IndexedDB) van het toestel. Een kopie is een gewoon, onversleuteld bestand.
+Alles staat in de browseropslag (IndexedDB) van het toestel. Wie telefoons koppelt, bewaart de gegevens ook in
+Supabase, vooraf op de telefoon versleuteld (AES-GCM, sleutel uit de koppelcode). De server ziet wel wanneer en hoeveel
+er wordt gewijzigd, maar niet wat. Zie `js/sync.js` en `supabase/koppeling.sql`. Een koppelcode hoort nooit in deze repository.
+
+Een kopie is een gewoon, onversleuteld bestand.
 **Zet nooit een kopie in deze repository**: die is openbaar.
 
 De teksten zijn algemene informatie en niet door een zorgverlener nagekeken.
