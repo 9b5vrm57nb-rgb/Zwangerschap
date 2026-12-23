@@ -1,0 +1,27 @@
+name: App online zetten
+on:
+  push:
+    branches: [claude/jolly-faraday-mi005p]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+jobs:
+  publiceren:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm test
+      - run: |
+          mkdir _site
+          cp -r index.html style.css sw.js manifest.webmanifest js fonts icons _site/
+      - uses: actions/upload-pages-artifact@v3
+      - id: deploy
+        uses: actions/deploy-pages@v4
