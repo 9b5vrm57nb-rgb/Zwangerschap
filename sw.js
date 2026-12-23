@@ -1,5 +1,5 @@
 // Verhoog VERSION bij elke wijziging, zodat telefoons de nieuwe bestanden ophalen.
-const VERSION = 'zwanger-v1';
+const VERSION = 'zwanger-v2';
 const FILES = ['./', 'style.css', 'manifest.webmanifest', 'fonts/familjen.woff2',
   'js/app.js', 'js/data.js', 'js/db.js', 'js/logic.js',
   'icons/180.png', 'icons/192.png', 'icons/512.png'];

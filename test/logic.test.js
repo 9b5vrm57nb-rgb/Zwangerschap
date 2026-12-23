@@ -41,7 +41,9 @@ test('kopie heen en terug, en rommel weigeren', () => {
 });
 test('inhoud is compleet', () => {
   for (let w = 0; w <= 42; w++) assert.equal(WEEKS[w]?.length, 2);
-  for (let w = 8; w <= 40; w++) assert.ok(SIZES[w]);
+  for (let w = 9; w <= 40; w++) assert.ok(SIZES[w][0] > SIZES[w - 1][0] || w > 37, `lengte week ${w}`);
+  for (let w = 15; w <= 40; w++) assert.ok(SIZES[w][1] > SIZES[w - 1][1], `gewicht week ${w}`);
+  assert.deepEqual([SIZES[20], SIZES[30], SIZES[40]], [[26, 330], [41, 1500], [51, 3600]]);
   assert.equal(new Set(TASKS.map(t => t.id)).size, TASKS.length);
   assert.equal(L.taskPhase({ from: 6, to: 15 }, 15), 'nu');
   assert.equal(L.taskPhase({ from: 6, to: 15 }, 16), 'over');

@@ -1,10 +1,14 @@
-// Gemiddelde maten: [cm, gram]. Tot en met week 19 van kruin tot stuit, daarna van kruin tot hiel.
+/* Gemiddelde maten: [cm, gram]. Nagekeken in december 2026.
+   Week 8-13: kruin tot stuit, zonder gewicht (de WHO-curve begint bij week 14).
+   Vanaf week 14: kruin tot hiel volgens de Fenton-formule op perinatology.com
+   (-0,0219w² + 2,5764w - 17,059) en het mediane geschatte gewicht van de WHO (Kiserud 2017).
+   Gewicht in oneven weken 15 t/m 27 is berekend tussen de weken ernaast. Alles is afgerond. */
 export const SIZES = {
-  8: [1.6, 1], 9: [2.3, 2], 10: [3.1, 4], 11: [4.1, 7], 12: [5.4, 14], 13: [7.4, 23], 14: [8.7, 43],
-  15: [10, 70], 16: [12, 100], 17: [13, 140], 18: [14, 190], 19: [15, 240], 20: [26, 300], 21: [27, 360],
-  22: [28, 430], 23: [29, 500], 24: [30, 600], 25: [35, 660], 26: [36, 760], 27: [37, 880], 28: [38, 1000],
-  29: [39, 1150], 30: [40, 1300], 31: [41, 1500], 32: [42, 1700], 33: [44, 1900], 34: [45, 2150],
-  35: [46, 2400], 36: [47, 2600], 37: [49, 2850], 38: [50, 3100], 39: [51, 3300], 40: [51, 3450],
+  8: [1.6], 9: [2.3], 10: [3.1], 11: [4.1], 12: [5.4], 13: [7.4], 14: [15, 90],
+  15: [17, 115], 16: [19, 145], 17: [20, 180], 18: [22, 220], 19: [24, 270], 20: [26, 330], 21: [27, 400],
+  22: [29, 480], 23: [31, 560], 24: [32, 670], 25: [34, 770], 26: [35, 900], 27: [37, 1050], 28: [38, 1200],
+  29: [39, 1350], 30: [41, 1500], 31: [42, 1700], 32: [43, 1900], 33: [44, 2100], 34: [45, 2300], 35: [46, 2550],
+  36: [47, 2750], 37: [48, 2950], 38: [49, 3200], 39: [50, 3400], 40: [51, 3600],
 };
 
 // Per week: [de baby, jij]
@@ -23,13 +27,13 @@ export const WEEKS = {
   11: ['De vingers en tenen zitten niet meer aan elkaar vast.', 'De misselijkheid kan rond deze tijd op zijn sterkst zijn en daarna afnemen.'],
   12: ['De nagels beginnen te groeien.', 'Veel mensen vertellen rond deze week dat ze zwanger zijn. Er is geen goed of fout moment.'],
   13: ['De baby kan een handje naar het gezicht brengen.', 'Het eerste trimester is bijna voorbij. Vaak komt er weer wat energie terug.'],
-  14: ['De nek wordt langer en het hoofd komt rechter te staan.', 'Je buik kan nu langzaam zichtbaar worden.'],
+  14: ['De nek wordt langer en het hoofd komt rechter te staan. Vanaf nu tellen de beentjes mee in de lengte, dus de baby lijkt ineens veel langer.', 'Je buik kan nu langzaam zichtbaar worden.'],
   15: ['De botten worden steviger.', 'Je baarmoeder groeit. Dat kun je voelen als een trekkend gevoel in je zij.'],
   16: ['De baby beweegt armen en benen steeds soepeler.', 'Sommige mensen voelen nu al een zacht gefladder. Voor een eerste kind is het vaak later.'],
   17: ['Er komt een eerste laagje vet onder de huid.', 'Slapen op je zij wordt vaak prettiger. Een kussen tussen je knieën helpt.'],
   18: ['De oren zitten op hun plek en het gehoor ontwikkelt zich.', 'Je kunt de baby nu gaan voelen, maar het mag ook nog even duren.'],
   19: ['Een wit, vettig laagje beschermt de huid tegen het vruchtwater.', 'In deze week is bij voorkeur de 20-wekenecho.'],
-  20: ['De baby heeft ongeveer de helft van de lengte bij de geboorte.', 'Je bent op de helft. Meet je nu van kruin tot hiel, dan lijkt de baby ineens veel langer.'],
+  20: ['De baby heeft ongeveer de helft van de lengte bij de geboorte.', 'Je bent op de helft.'],
   21: ['De baby slikt vruchtwater en oefent zo het drinken.', 'De bewegingen worden duidelijker.'],
   22: ['Wenkbrauwen en wimpers worden zichtbaar.', 'Vanaf nu kun je de 22-wekenprik halen. Die beschermt je baby tegen kinkhoest.'],
   23: ['De baby reageert op geluid en kent straks jullie stemmen.', 'Je partner kan de baby misschien al voelen met een hand op je buik.'],
@@ -37,7 +41,7 @@ export const WEEKS = {
   25: ['De baby krijgt meer vet en de huid wordt minder rimpelig.', 'Last van je rug of bekken? Vertel het bij je volgende controle.'],
   26: ['De ogen gaan bijna open.', 'Neem de tijd om te rusten, ook als er nog veel te regelen is.'],
   27: ['De baby kan de ogen openen als hij of zij wakker is.', 'Het laatste trimester komt eraan. Een goed moment om over de bevalling te praten.'],
-  28: ['De baby weegt ongeveer een kilo en heeft tijden van slapen en wakker zijn.', 'Je hebt nu vaker controles. Neem je vragenlijstje mee.'],
+  28: ['De baby weegt ruim een kilo en heeft tijden van slapen en wakker zijn.', 'Je hebt nu vaker controles. Neem je vragenlijstje mee.'],
   29: ['De spieren en longen groeien door.', 'Brandend maagzuur komt vaak voor. Kleinere maaltijden kunnen helpen.'],
   30: ['De hersenen groeien snel en krijgen meer plooien.', 'Schrijf samen op wat jullie belangrijk vinden bij de bevalling.'],
   31: ['De baby kan het hoofd van links naar rechts draaien.', 'Je buik kan af en toe hard worden. Is dat regelmatig of pijnlijk, bel dan je verloskundige.'],
