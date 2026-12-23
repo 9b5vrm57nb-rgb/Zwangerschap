@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as L from '../js/logic.js';
+import { readFileSync, readdirSync } from 'node:fs';
+import { CHANGELOG } from '../js/changelog.js';
 import { TASKS, WEEKS, SIZES } from '../js/data.js';
 
 test('weken en dagen, ook over de zomertijd heen', () => {
@@ -47,4 +49,9 @@ test('inhoud is compleet', () => {
   assert.equal(new Set(TASKS.map(t => t.id)).size, TASKS.length);
   assert.equal(L.taskPhase({ from: 6, to: 15 }, 15), 'nu');
   assert.equal(L.taskPhase({ from: 6, to: 15 }, 16), 'over');
+});
+test('versie klopt overal en alle bestanden werken offline', () => {
+  const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+  assert.equal(sw.match(/VERSION = 'zwanger-(.+?)'/)[1], CHANGELOG[0].version);
+  for (const f of readdirSync(new URL('../js/', import.meta.url))) assert.ok(sw.includes(`'js/${f}'`), f);
 });

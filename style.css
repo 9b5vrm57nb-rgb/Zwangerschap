@@ -90,6 +90,12 @@ td:last-child { text-align: right; }
 .bullets li { padding: .5rem 0; border-top: 1px solid var(--rule); }
 .bullets + p { margin-top: .75rem; font-weight: 600; }
 
+footer { margin-top: 1.5rem; }
+footer .quiet { font-size: .9375rem; color: var(--soft); }
+#update:not(:empty) { position: sticky; top: 0; z-index: 2; display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: .5rem 1.25rem; padding: calc(.6rem + env(safe-area-inset-top)) 1.25rem .6rem; background: var(--tape); color: var(--tape-ink); font-weight: 600; }
+#update .primary { background: var(--tape-ink); color: var(--tape); }
+#update:not(:empty) + main { padding-top: 1.25rem; }
+
 .start { margin-top: 12vh; }
 .start > p { margin: 1rem 0; }
 .start .note { padding: .9rem 1rem; background: var(--tape); color: var(--tape-ink); border-radius: .5rem; }

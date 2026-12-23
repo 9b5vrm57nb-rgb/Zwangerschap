@@ -23,5 +23,5 @@ npm start   # http://localhost:8080
 npm test
 ```
 
-Er is geen bouwstap. Verhoog `VERSION` in `sw.js` bij elke wijziging. Teksten en taken staan in `js/data.js`.
+Er is geen bouwstap. Verhoog bij elke wijziging `VERSION` in `sw.js` en zet hetzelfde nummer met uitleg bovenaan in `js/changelog.js`. Teksten en taken staan in `js/data.js`.
 Het lettertype Familjen Grotesk valt onder de licentie in `fonts/LICENSE`.

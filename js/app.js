@@ -1,6 +1,7 @@
 import * as L from './logic.js';
 import * as db from './db.js';
 import { SIZES, WEEKS, TASKS, CALL_NOW } from './data.js';
+import { CHANGELOG } from './changelog.js';
 
 const main = document.getElementById('main');
 const nav = document.getElementById('nav');
@@ -434,6 +435,48 @@ function pickBackup() {
   input.click();
 }
 
+/* ---------- versie ---------- */
+
+function openChangelog() {
+  const dlg = h('dialog', { 'aria-labelledby': 'nieuw', onclose: () => dlg.remove() },
+    h('h2', { id: 'nieuw' }, 'Wat is er nieuw'),
+    CHANGELOG.map(v => h('section', {}, h('h3', {}, `Versie ${v.version}`), h('small', {}, longDate(v.date)),
+      h('ul', { class: 'bullets' }, v.items.map(x => h('li', {}, x))))),
+    h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: () => dlg.close() }, 'Sluiten')));
+  document.body.append(dlg);
+  dlg.showModal();
+  dlg.scrollTop = 0;
+}
+const versionLine = () => h('footer', {}, h('button', { class: 'quiet', onclick: openChangelog }, `Versie ${CHANGELOG[0].version}, bekijk wat er nieuw is`));
+
+function showUpdate(reg) {
+  const bar = document.getElementById('update');
+  if (bar.childElementCount) return;
+  const button = h('button', { class: 'primary', onclick: () => {
+    button.disabled = true;
+    button.textContent = 'Bezig…';
+    let done = false;
+    const reload = () => { if (!done) { done = true; location.reload(); } };
+    navigator.serviceWorker.addEventListener('controllerchange', reload);
+    if (reg.waiting) reg.waiting.postMessage('vernieuwen'); else reload();
+    setTimeout(reload, 5000);
+  } }, 'Vernieuwen');
+  bar.append(h('span', {}, 'Er is een nieuwe versie'), button);
+}
+
+async function watchUpdates() {
+  const reg = await navigator.serviceWorker.register('sw.js');
+  // Zonder controller is dit de allereerste installatie en valt er niets te vernieuwen.
+  const check = () => { if (reg.waiting && navigator.serviceWorker.controller) showUpdate(reg); };
+  const follow = w => w?.addEventListener('statechange', check);
+  check();
+  follow(reg.installing);
+  reg.addEventListener('updatefound', () => follow(reg.installing));
+  const look = () => { if (!document.hidden) reg.update().catch(() => {}); };
+  document.addEventListener('visibilitychange', look);
+  setInterval(look, 3600000);
+}
+
 /* ---------- tekenen ---------- */
 
 function go(t) { tab = t; shownWeek = null; render(); scrollTo(0, 0); }
@@ -443,9 +486,9 @@ function render() {
   const opened = lastTab === tab ? [...main.querySelectorAll('details')].map(d => d.open && d.querySelector('summary').textContent.split(' (')[0]).filter(Boolean) : [];
   lastTab = tab;
   nav.hidden = !S.due;
-  if (!S.due) { main.replaceChildren(viewStart()); return; }
+  if (!S.due) { main.replaceChildren(viewStart(), versionLine()); return; }
   const views = { week: viewWeek, afspraken: viewAppointments, regelen: viewTasks, dagboek: viewDiary, ween: viewContractions };
-  main.replaceChildren(...[views[tab]()].flat().filter(Boolean));
+  main.replaceChildren(...[views[tab]()].flat().filter(Boolean), versionLine());
   main.querySelectorAll('details').forEach(d => { d.open = opened.includes(d.querySelector('summary').textContent.split(' (')[0]); });
   nav.replaceChildren(...TABS.map(([id, label]) => h('button', { 'aria-current': id === tab ? 'page' : null, onclick: () => go(id) }, label)));
   const strip = main.querySelector('.tape');
@@ -472,4 +515,4 @@ try {
   console.error(e);
   main.replaceChildren(h('p', { class: 'empty' }, 'De opslag op dit toestel is niet bereikbaar. Gebruik geen privévenster en open de app opnieuw.'));
 }
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(console.error);
+if ('serviceWorker' in navigator) watchUpdates().catch(console.error);
