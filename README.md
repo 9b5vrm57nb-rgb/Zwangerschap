@@ -2,7 +2,7 @@
 
 Een zwangerschapsapp voor twee, als webapp voor op het beginscherm. Zonder account, server, advertenties of tracking.
 
-- **Week**: hoe ver je bent, met informatie per week op het lintmeter
+- **Week**: hoe ver je bent, met informatie per week op het lintmeter en vergelijkingen op grootte
 - **Afspraken**: controles en echo's, met vragenlijst en notities
 - **Regelen**: checklist voor België (uitgangspunt Vlaanderen), plus eigen taken
 - **Dagboek**: tekst en (buik)foto's
@@ -12,7 +12,7 @@ Een zwangerschapsapp voor twee, als webapp voor op het beginscherm. Zonder accou
 - **Geboorteplan** en **Ziekenhuiskoffer** (via Week, Regelen en Weeën)
 - **Weeën**: timer, en wanneer je moet bellen
 - **Babyfase**: na de geboorte vervangen Vandaag (voeding, slaap, luiers, temperatuur) en Groei de tabbladen Week en Weeën
-- **Instellingen**: datum, telefoonnummer, kopie maken of openen, alles wissen
+- **Instellingen**: kleuren, datum, telefoonnummer, kopie maken of openen, alles wissen
 
 ## Gegevens
 

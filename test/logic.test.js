@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as L from '../js/logic.js';
 import { readFileSync, readdirSync } from 'node:fs';
+import { COMPARE, compareFor } from '../js/compare.js';
+import { THEMES, RED } from '../js/themes.js';
 import { CHANGELOG } from '../js/changelog.js';
 import { TASKS, WEEKS, SIZES } from '../js/data.js';
 
@@ -54,4 +56,18 @@ test('versie klopt overal en alle bestanden werken offline', () => {
   const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
   assert.equal(sw.match(/VERSION = 'zwanger-(.+?)'/)[1], CHANGELOG[0].version);
   for (const f of readdirSync(new URL('../js/', import.meta.url))) assert.ok(sw.includes(`'js/${f}'`), f);
+});
+test('vergelijkingen voor elke week', () => {
+  for (let w = 4; w <= 42; w++) assert.equal(compareFor(w).length, 3, `week ${w}`);
+  for (const i of [0, 1, 2]) { const names = Object.values(COMPARE).map(c => c[i][1]); assert.equal(new Set(names).size, names.length); }
+});
+test('tekst is in elk palet goed leesbaar', () => {
+  const lum = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  for (const [id, t] of Object.entries(THEMES)) for (const m of ['light', 'dark']) {
+    const [ground, raised, ink, soft, , tape, pale, tapeInk] = t[m], [red, redGround] = RED[m];
+    for (const [a, b] of [[ink, ground], [ink, raised], [soft, ground], [soft, raised], [tapeInk, tape], [tapeInk, pale], [red, ground], [red, redGround], [ink, redGround]]) {
+      assert.ok(ratio(a, b) >= (b === pale && m === 'dark' ? 3 : 4.5), `${id} ${m} ${a} op ${b}: ${ratio(a, b).toFixed(2)}`);
+    }
+  }
 });

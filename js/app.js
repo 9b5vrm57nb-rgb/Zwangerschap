@@ -7,8 +7,13 @@ import * as B from './birth.js';
 import * as H from './health.js';
 import * as K from './baby.js';
 import * as F from './food.js';
+import { compareFor } from './compare.js';
+import { THEMES, themeNow, setTheme, applyTheme } from './themes.js';
 import { icsFor } from './calendar.js';
 import { CHANGELOG } from './changelog.js';
+
+applyTheme();
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
 
 const main = document.getElementById('main');
 const nav = document.getElementById('nav');
@@ -170,6 +175,8 @@ function viewWeek() {
         w !== current && h('button', { class: 'quiet', onclick: () => { shownWeek = null; render(); } }, 'Naar deze week')),
       size && h('p', { class: 'size' }, h('strong', {}, `${String(size[0]).replace('.', ',')} cm`), size[1] && h('strong', {}, `${size[1].toLocaleString('nl-BE')} gram`),
         h('small', {}, `Gemiddeld, van kruin tot ${w < 14 ? 'stuit' : 'hiel'}. Elke baby groeit anders. Bij jullie echo hoort een eigen schatting.`)),
+      w >= 4 && [h('h3', {}, w > 40 ? 'Zo lang als, of net iets langer' : size ? 'Ongeveer zo lang als' : 'Ongeveer zo groot als'),
+        h('ul', { class: 'compare' }, compareFor(w).map(([emoji, name]) => h('li', {}, h('span', { class: 'emoji', 'aria-hidden': 'true' }, emoji), name)))],
       h('h3', {}, 'De baby'), h('p', {}, baby),
       h('h3', {}, 'Jij'), h('p', {}, you)),
     h('section', {}, h('h2', {}, 'Wat komt eraan'),
@@ -989,6 +996,7 @@ function openSettings() {
     },
   });
   dlg.append(
+    colorSection(),
     S.baby ? h('section', {}, h('h2', {}, 'Baby'), h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: () => { dlg.close(); editBaby(); } }, 'Gegevens wijzigen'),
       h('button', { class: 'quiet', onclick: async () => {
         if (confirm('Terug naar de zwangerschap? Voeding, slaap en groei blijven bewaard.') && await change(s => { s.baby = null; })) dlg.close();
@@ -1003,6 +1011,22 @@ function openSettings() {
     h('section', {}, h('h2', {}, 'Alles wissen'),
       h('p', {}, 'Verwijdert alle gegevens en foto’s uit de app op deze telefoon. Een kopie die je eerder hebt verstuurd, blijft bestaan.'),
       h('button', { class: 'quiet red', onclick: () => { dlg.close(); askWipe(); } }, 'Alles wissen')));
+}
+
+function colorSection() {
+  const { theme, mode } = themeNow();
+  // Knoppen waarvan er altijd één aan staat.
+  const pick = (key, current, items) => {
+    const buttons = items.map(([id, ...content]) => h('button', { type: 'button', 'aria-pressed': String(id === current), onclick: () => {
+      setTheme(key, id);
+      buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(items[i][0] === id)));
+    } }, content));
+    return buttons;
+  };
+  const dot = c => { const d = h('span', { class: 'dot', 'aria-hidden': 'true' }); d.style.background = c; return d; };
+  return h('section', {}, h('h2', {}, 'Kleuren'), h('p', {}, 'Alleen op deze telefoon.'),
+    h('div', { class: 'swatches', role: 'group', 'aria-label': 'Kleur' }, pick('kleur', theme, Object.entries(THEMES).map(([id, t]) => [id, dot(t.light[5]), t.name]))),
+    h('div', { class: 'choices', role: 'group', 'aria-label': 'Licht of donker' }, pick('licht', mode, [['auto', 'Automatisch'], ['light', 'Licht'], ['dark', 'Donker']])));
 }
 
 function askWipe() {
