@@ -7,7 +7,8 @@ import * as B from './birth.js';
 import * as H from './health.js';
 import * as K from './baby.js';
 import * as F from './food.js';
-import { compareFor } from './compare.js';
+import { compareFor, nameOf } from './compare.js';
+import { CREDITS } from './credits.js';
 import { THEMES, themeNow, setTheme, applyTheme } from './themes.js';
 import { icsFor } from './calendar.js';
 import { CHANGELOG } from './changelog.js';
@@ -176,7 +177,7 @@ function viewWeek() {
       size && h('p', { class: 'size' }, h('strong', {}, `${String(size[0]).replace('.', ',')} cm`), size[1] && h('strong', {}, `${size[1].toLocaleString('nl-BE')} gram`),
         h('small', {}, `Gemiddeld, van kruin tot ${w < 14 ? 'stuit' : 'hiel'}. Elke baby groeit anders. Bij jullie echo hoort een eigen schatting.`)),
       w >= 4 && [h('h3', {}, w > 40 ? 'Zo lang als, of net iets langer' : size ? 'Ongeveer zo lang als' : 'Ongeveer zo groot als'),
-        h('ul', { class: 'compare' }, compareFor(w).map(([emoji, name]) => h('li', {}, h('span', { class: 'emoji', 'aria-hidden': 'true' }, emoji), name)))],
+        h('ul', { class: 'compare' }, compareFor(w).map(x => h('li', {}, h('img', { src: x.photo, alt: '', width: 240, height: 240 }), h('span', {}, x.name))))],
       h('h3', {}, 'De baby'), h('p', {}, baby),
       h('h3', {}, 'Jij'), h('p', {}, you)),
     h('section', {}, h('h2', {}, 'Wat komt eraan'),
@@ -192,7 +193,7 @@ function viewWeek() {
     h('section', {}, h('h2', {}, 'Bijhouden'), h('ul', { class: 'lines' }, pageLine('gezond', 'Klachten en gewicht', healthSummary()))),
     h('section', {}, h('h2', {}, 'Samen voorbereiden'), h('ul', { class: 'lines' },
       pageLine('namen', 'Babynamen', namesSummary()), pageLine('plan', 'Geboorteplan', planSummary()), pageLine('koffer', 'Ziekenhuiskoffer', bagSummary()), pageLine('kaartjes', 'Kaartjes en doopsuiker', guestSummary()))),
-    h('p', { class: 'fine' }, 'De teksten zijn algemene informatie en niet door een zorgverlener nagekeken. Je gynaecoloog en vroedvrouw kennen jouw situatie.'),
+    h('p', { class: 'fine' }, 'De teksten zijn algemene informatie en niet door een zorgverlener nagekeken. Je gynaecoloog en vroedvrouw kennen jouw situatie. ', h('button', { class: 'quiet', onclick: () => go('fotos') }, 'Over de foto’s')),
   ];
 }
 
@@ -514,6 +515,18 @@ function viewBag() {
     }),
     skipped.length > 0 && h('details', {}, h('summary', {}, `Niet nodig (${skipped.length})`), h('ul', { class: 'names' }, skipped.map(([id, t]) =>
       h('li', { class: 'row' }, h('span', {}, t), h('button', { class: 'quiet', 'aria-label': `${t}: toch nodig`, onclick: () => put(id, null) }, 'Toch nodig'))))),
+  ];
+}
+
+/* ---------- makers van de foto's ---------- */
+
+function viewCredits() {
+  const link = (url, text) => h('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, text);
+  return [
+    h('header', { class: 'top' }, h('h1', {}, 'Over de foto’s'), backButton()),
+    h('p', {}, 'De foto’s bij de grootte van de baby komen van Wikimedia Commons. Ze zijn bijgesneden en verkleind. De bijgesneden foto’s vallen onder dezelfde licentie als het origineel.'),
+    h('ul', { class: 'lines spaced credits' }, CREDITS.map(([key, by, lic, licUrl, page]) => h('li', {}, h('b', {}, `Week ${key.slice(0, -1)}, ${nameOf(key)}`),
+      h('span', {}, link(page, by || 'Maker onbekend'), ', ', licUrl ? link(licUrl, lic) : lic)))),
   ];
 }
 
@@ -1263,7 +1276,7 @@ function render() {
   const other = S.baby ? { week: 'baby', ween: 'baby' } : { baby: 'week', groei: 'week' };
   tab = other[tab] ?? tab;
   cameFrom = other[cameFrom] ?? cameFrom;
-  const views = { baby: viewBaby, groei: viewGrowth, week: viewWeek, afspraken: viewAppointments, regelen: viewTasks, dagboek: viewDiary, ween: viewContractions, namen: viewNames, plan: viewPlan, koffer: viewBag, gezond: viewHealth, eten: viewFood, kaartjes: viewGuests };
+  const views = { baby: viewBaby, groei: viewGrowth, week: viewWeek, afspraken: viewAppointments, regelen: viewTasks, dagboek: viewDiary, ween: viewContractions, namen: viewNames, plan: viewPlan, koffer: viewBag, gezond: viewHealth, eten: viewFood, kaartjes: viewGuests, fotos: viewCredits };
   main.replaceChildren(...[views[tab]()].flat(Infinity).filter(Boolean), versionLine());
   main.querySelectorAll('details').forEach(d => { d.open = opened.includes(d.querySelector('summary').textContent.split(' (')[0]); });
   nav.replaceChildren(...tabs().map(([id, label]) => h('button', { 'aria-current': id === (isTab(tab) ? tab : cameFrom) ? 'page' : null, onclick: () => go(id) }, label)));

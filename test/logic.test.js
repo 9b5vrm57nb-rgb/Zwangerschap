@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as L from '../js/logic.js';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { COMPARE, compareFor } from '../js/compare.js';
+import { CREDITS } from '../js/credits.js';
 import { THEMES, RED } from '../js/themes.js';
 import { CHANGELOG } from '../js/changelog.js';
 import { TASKS, WEEKS, SIZES } from '../js/data.js';
@@ -59,7 +60,7 @@ test('versie klopt overal en alle bestanden werken offline', () => {
 });
 test('vergelijkingen voor elke week', () => {
   for (let w = 4; w <= 42; w++) assert.equal(compareFor(w).length, 3, `week ${w}`);
-  for (const i of [0, 1, 2]) { const names = Object.values(COMPARE).map(c => c[i][1]); assert.equal(new Set(names).size, names.length); }
+  for (const i of [0, 1, 2]) { const names = Object.values(COMPARE).map(c => c[i]); assert.equal(new Set(names).size, names.length); }
 });
 test('tekst is in elk palet goed leesbaar', () => {
   const lum = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
@@ -69,5 +70,18 @@ test('tekst is in elk palet goed leesbaar', () => {
     for (const [a, b] of [[ink, ground], [ink, raised], [soft, ground], [soft, raised], [tapeInk, tape], [tapeInk, pale], [red, ground], [red, redGround], [ink, redGround]]) {
       assert.ok(ratio(a, b) >= (b === pale && m === 'dark' ? 3 : 4.5), `${id} ${m} ${a} op ${b}: ${ratio(a, b).toFixed(2)}`);
     }
+  }
+});
+test('elke vergelijking heeft een kleine foto en een bronvermelding', () => {
+  const credited = new Set(CREDITS.map(c => c[0]));
+  for (let w = 4; w <= 40; w++) for (const c of 'abc') {
+    const size = statSync(new URL(`../photos/${w}${c}.jpg`, import.meta.url)).size;
+    assert.ok(size > 1500 && size < 40000, `${w}${c}: ${size}`);
+    assert.ok(credited.has(`${w}${c}`), `${w}${c}`);
+  }
+  for (const [key, by, lic, , page] of CREDITS) {
+    assert.match(page, /^https:\/\/commons\.wikimedia\.org\//, key);
+    assert.match(lic, /^(CC0|CC BY|Public domain|No restrictions)/i, key);
+    assert.ok(by || !/BY/.test(lic), `${key} mist de maker`);
   }
 });

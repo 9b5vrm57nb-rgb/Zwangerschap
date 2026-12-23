@@ -1,5 +1,8 @@
 // Nieuwste versie bovenaan. Het nummer moet gelijk zijn aan VERSION in sw.js.
 export const CHANGELOG = [
+  { version: '1.10', date: '2026-12-23', items: [
+    'Echte foto’s bij de grootte van de baby, in plaats van tekeningetjes. Ze werken ook zonder internet.',
+  ] },
   { version: '1.9', date: '2026-12-23', items: [
     'Zachtere kleuren. Bij Instellingen kies je uit Lavendel, Roos, Salie en Zee, en licht of donker.',
     'Zie bij elke week hoe groot de baby is: vergeleken met groente of fruit, een dier en iets zoets.',
