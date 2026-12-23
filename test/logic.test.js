@@ -1,0 +1,48 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as L from '../js/logic.js';
+import { TASKS, WEEKS, SIZES } from '../js/data.js';
+
+test('weken en dagen, ook over de zomertijd heen', () => {
+  assert.deepEqual(L.gestation('2027-04-18', '2027-04-18'), { days: 280, left: 0, week: 40, day: 0 });
+  const g = L.gestation('2027-04-18', '2026-12-23');
+  assert.equal(`${g.week}+${g.day}`, '23+3');
+  assert.equal(L.gestation('2027-04-18', '2027-03-28').left - L.gestation('2027-04-18', '2027-03-29').left, 1);
+  assert.equal(L.gestation(L.dueFromPeriod('2026-12-01'), '2026-12-01').days, 0);
+});
+test('alleen passende datums', () => {
+  assert.ok(L.dueIsPlausible('2027-04-18', '2026-12-23'));
+  assert.ok(!L.dueIsPlausible('2028-04-18', '2026-12-23'));
+  assert.ok(!L.dueIsPlausible('2026-10-01', '2026-12-23'));
+  assert.ok(!L.dueIsPlausible('', '2026-12-23'));
+});
+const MIN = 60000, T = Date.UTC(2027, 3, 18);
+const series = (n, gap, dur) => Array.from({ length: n }, (_, i) => ({ start: T + i * gap * MIN, end: T + i * gap * MIN + dur * 1000 }));
+const check = c => L.analyseContractions(c, c.at(-1).end + MIN);
+test('regelmatige weeën', () => {
+  assert.ok(check(series(13, 5, 60)).regular);
+  assert.ok(check(series(20, 3, 45)).regular);
+  assert.ok(!check(series(6, 5, 60)).regular, 'te kort bezig');
+  assert.ok(!check(series(10, 8, 60)).regular, 'te ver uit elkaar');
+  assert.ok(!check(series(13, 5, 20)).regular, 'te kort per wee');
+  assert.equal(L.analyseContractions(series(13, 5, 60), T + 300 * MIN).count, 0, 'lang geleden');
+  // Eerst uren om de 9 minuten, daarna een uur om de 4: het oude deel mag het patroon niet verbergen.
+  const slow = series(20, 9, 50).map(c => ({ start: c.start - 200 * MIN, end: c.end - 200 * MIN }));
+  assert.ok(check([...slow, ...series(18, 4, 60)]).regular);
+});
+test('kopie heen en terug, en rommel weigeren', () => {
+  const photo = 'data:image/jpeg;base64,AAAA';
+  const state = { ...L.emptyState(), due: '2027-04-18', diary: [{ id: 'a', date: '2026-12-01', text: 'x', photo: true }, { id: 'b', date: '2026-12-02', text: 'y', photo: true }] };
+  const r = L.readBackup(JSON.parse(JSON.stringify({ app: 'zwangerschap', state, photos: { a: photo, b: 'javascript:1' } })));
+  assert.deepEqual(r.photos, [['a', photo]]);
+  assert.deepEqual(r.state.diary.map(d => d.photo), [true, false]);
+  assert.throws(() => L.readBackup({}));
+  assert.throws(() => L.readBackup(null));
+});
+test('inhoud is compleet', () => {
+  for (let w = 0; w <= 42; w++) assert.equal(WEEKS[w]?.length, 2);
+  for (let w = 8; w <= 40; w++) assert.ok(SIZES[w]);
+  assert.equal(new Set(TASKS.map(t => t.id)).size, TASKS.length);
+  assert.equal(L.taskPhase({ from: 6, to: 15 }, 15), 'nu');
+  assert.equal(L.taskPhase({ from: 6, to: 15 }, 16), 'over');
+});

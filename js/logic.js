@@ -1,0 +1,92 @@
+// Rekenwerk zonder scherm of opslag, zodat het te testen is.
+const DAY = 86400000;
+const MIN = 60000;
+
+// 'JJJJ-MM-DD' naar dagnummer. Via UTC, zodat zomer- en wintertijd geen dag schelen.
+export const dayNumber = iso => {
+  const [y, m, d] = iso.split('-').map(Number);
+  return Date.UTC(y, m - 1, d) / DAY;
+};
+export const addDays = (iso, n) => new Date((dayNumber(iso) + n) * DAY).toISOString().slice(0, 10);
+const p2 = n => String(n).padStart(2, '0');
+export const localISO = (d = new Date()) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+export const localMinute = (d = new Date()) => `${localISO(d)}T${p2(d.getHours())}:${p2(d.getMinutes())}`;
+
+export const dueFromPeriod = iso => addDays(iso, 280);
+
+export function gestation(due, date) {
+  const left = dayNumber(due) - dayNumber(date);
+  const days = 280 - left;
+  return { days, left, week: Math.floor(days / 7), day: ((days % 7) + 7) % 7 };
+}
+// Alleen een datum die bij een lopende zwangerschap past.
+export function dueIsPlausible(due, today) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(due || '')) return false;
+  const { days } = gestation(due, today);
+  return days >= 0 && days <= 308;
+}
+
+export function taskPhase(task, week) {
+  if (week < task.from) return 'later';
+  return task.to != null && week > task.to ? 'over' : 'nu';
+}
+
+export function clock(ms) {
+  const s = Math.max(0, Math.round(ms / 1000));
+  return `${Math.floor(s / 60)}:${p2(s % 60)}`;
+}
+
+/* Herkent een regelmatig patroon: een uur lang weeën, gemiddeld om de 5 minuten of
+   vaker en gemiddeld minstens 40 seconden lang. Nederlandse folders noemen 3 tot 5
+   minuten en 40 tot 60 seconden; hier de ruime kant, zodat de app eerder zegt: bel. */
+export function analyseContractions(list, now) {
+  const c = list.filter(x => x.end).sort((a, b) => a.start - b.start);
+  const last = c.at(-1);
+  if (!last || now - last.end > 20 * MIN) return { count: 0, regular: false };
+  let i = c.length - 1;
+  while (i > 0 && c[i].start - c[i - 1].start <= 10 * MIN) i--;
+  const from = Math.max(i, c.findIndex(x => x.start >= last.start - 65 * MIN));
+  const run = c.slice(from);
+  const span = last.start - run[0].start;
+  const interval = run.length > 1 ? span / (run.length - 1) : null;
+  const duration = run.reduce((s, x) => s + x.end - x.start, 0) / run.length;
+  return {
+    count: run.length, interval, duration,
+    regular: span >= 55 * MIN && interval <= 5 * MIN && duration >= 40000,
+  };
+}
+
+const isObj = x => x && typeof x === 'object' && !Array.isArray(x);
+const str = (x, max = 20000) => (typeof x === 'string' ? x.slice(0, max) : '');
+const list = x => (Array.isArray(x) ? x.filter(isObj) : []);
+const isDate = x => /^\d{4}-\d{2}-\d{2}$/.test(x) && !Number.isNaN(dayNumber(x));
+
+export const emptyState = () => ({
+  due: '', phone: '', callRule: '', appointments: [], tasks: [], done: {}, diary: [], contractions: [], running: null,
+});
+
+// Een kopie komt uit een bestand: neem alleen over wat we kennen en wat klopt.
+export function readBackup(raw) {
+  if (!isObj(raw) || raw.app !== 'zwangerschap' || !isObj(raw.state) || !isDate(raw.state.due)) {
+    throw new Error('Dit is geen kopie van deze app.');
+  }
+  const s = raw.state;
+  const state = {
+    ...emptyState(), due: s.due, phone: str(s.phone, 40), callRule: str(s.callRule),
+    appointments: list(s.appointments).filter(a => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(a.when)).map(a => ({
+      id: str(a.id, 60), title: str(a.title), when: a.when, place: str(a.place), notes: str(a.notes),
+      questions: list(a.questions).map(q => ({ text: str(q.text), done: !!q.done })),
+    })),
+    tasks: list(s.tasks).map(t => ({ id: str(t.id, 60), title: str(t.title) })),
+    done: Object.fromEntries(Object.entries(isObj(s.done) ? s.done : {}).filter(([, v]) => v === true)),
+    diary: list(s.diary).filter(d => isDate(d.date)).map(d => ({
+      id: str(d.id, 60), date: d.date, text: str(d.text), photo: !!d.photo,
+    })),
+    contractions: list(s.contractions).filter(c => c.start > 0 && c.end >= c.start).map(c => ({ start: c.start, end: c.end })),
+  };
+  const photos = Object.entries(isObj(raw.photos) ? raw.photos : {})
+    .filter(([, v]) => typeof v === 'string' && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(v));
+  const have = new Set(photos.map(([k]) => k));
+  state.diary.forEach(d => { d.photo = d.photo && have.has(d.id); });
+  return { state, photos };
+}
