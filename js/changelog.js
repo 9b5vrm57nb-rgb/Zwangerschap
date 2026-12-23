@@ -1,5 +1,11 @@
 // Nieuwste versie bovenaan. Het nummer moet gelijk zijn aan VERSION in sw.js.
 export const CHANGELOG = [
+  { version: '1.8', date: '2026-12-23', items: [
+    'Mag ik dit eten? Zoek op of iets kan tijdens je zwangerschap. Je vindt het bij Week, onder Opzoeken.',
+    'Kaartjes en doopsuiker: een adressenlijst om samen af te vinken.',
+    'Zet een afspraak met één tik in de agenda van je telefoon.',
+    'Je kunt nu ook je klachten alleen op je eigen telefoon bewaren.',
+  ] },
   { version: '1.7', date: '2026-12-23', items: [
     'De babyfase: na de geboorte schakelt de app over naar voeding, slaap, luiers, temperatuur en groei.',
     'Tik op De baby is er, vanaf week 35 bij Week en eerder bij Instellingen.',

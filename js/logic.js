@@ -69,8 +69,10 @@ export const emptyState = () => ({
   ownNames: [], votes: { a: {}, b: {} }, me: null,
   // plan: antwoorden per onderwerp; bag: 'in' of 'niet' (niet nodig) per spul.
   plan: {}, bag: {}, bagItems: [],
-  // Per datum. weightPrivate: gewicht gaat niet naar de andere telefoon; die keuze blijft op dit toestel.
-  weights: {}, checkins: {}, weightPrivate: false,
+  // Per datum. Privé: gaat niet naar de andere telefoon; die keuze blijft op dit toestel.
+  weights: {}, checkins: {}, weightPrivate: false, checkinsPrivate: false,
+  // Voor geboortekaartjes en doopsuiker.
+  guests: [],
   // Na de geboorte. baby: { born, name, doctor }; logs: voeding, slaap, luier, temperatuur; growth per datum.
   baby: null, logs: [], growth: {},
 });
@@ -111,6 +113,7 @@ export function cleanState(s) {
       ...(l.type === 'luier' ? { kind: ['stoel', 'beide'].includes(l.kind) ? l.kind : 'plas' } : {}),
       ...(l.type === 'temp' ? { temp: Number(l.temp) || 0 } : {}),
     })),
+    guests: list(s.guests).filter(g => str(g.name)).map(g => ({ id: str(g.id, 60), name: str(g.name, 200), address: str(g.address, 500), sugar: g.sugar > 0 ? g.sugar : 0, card: !!g.card, given: !!g.given })),
     growth: Object.fromEntries(Object.entries(isObj(s.growth) ? s.growth : {}).filter(([d, m]) => isDate(d) && isObj(m)).map(([d, m]) => [d,
       Object.fromEntries(['g', 'cm', 'hc'].filter(k => m[k] > 0).map(k => [k, m[k]]))])),
     bagItems: list(s.bagItems).map(i => ({ id: str(i.id, 60), title: str(i.title, 200), group: str(i.group, 20) })),

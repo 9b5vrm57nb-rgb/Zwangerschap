@@ -7,6 +7,7 @@ Een zwangerschapsapp voor twee, als webapp voor op het beginscherm. Zonder accou
 - **Regelen**: checklist voor België (uitgangspunt Vlaanderen), plus eigen taken
 - **Dagboek**: tekst en (buik)foto's
 - **Klachten en gewicht** (via Week): per dag, met alarmsignalen, grafiek en overzicht voor de raadpleging
+- **Mag ik dit eten?** en **Kaartjes en doopsuiker** (via Week)
 - **Babynamen** (via Week): los van elkaar kiezen, met een lijst van namen waar jullie allebei ja op zeiden
 - **Geboorteplan** en **Ziekenhuiskoffer** (via Week, Regelen en Weeën)
 - **Weeën**: timer, en wanneer je moet bellen

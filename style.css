@@ -118,6 +118,13 @@ footer .quiet { font-size: .9375rem; color: var(--soft); }
 td + td, th + th { padding-left: .6rem; }
 .tip { margin-bottom: .75rem; }
 a.quiet { display: inline-block; }
+.search { margin: 0 0 .5rem; }
+.food p { margin-top: .2rem; }
+.verdict { flex: none; padding: .1rem .6rem; border-radius: .3rem; font-weight: 600; }
+.verdict.ja { background: var(--ink); color: var(--ground); }
+.verdict.op { background: var(--tape); color: var(--tape-ink); }
+.verdict.nee { background: var(--red-ground); color: var(--red); }
+.side { display: flex; flex-wrap: wrap; column-gap: 1.5rem; }
 .symptoms li { display: flex; justify-content: space-between; align-items: center; gap: .75rem; padding: .35rem 0; border-top: 1px solid var(--rule); }
 .levels { display: flex; gap: .4rem; flex: none; }
 .levels button { min-height: 2.5rem; padding: 0 .7rem; border: 1px solid var(--soft); border-radius: .4rem; background: none; }

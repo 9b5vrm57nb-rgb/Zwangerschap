@@ -25,11 +25,12 @@ export function flatten(s) {
   for (const who of ['a', 'b']) for (const [n, v] of Object.entries(s.votes[who])) r[`n${who}:${n}`] = v;
   for (const [id, a] of Object.entries(s.plan)) r[`g:${id}`] = a;
   for (const [id, x] of Object.entries(s.bag)) r[`k:${id}`] = x;
+  s.guests.forEach(g => { r[`z:${g.id}`] = g; });
   if (s.baby) r.b = s.baby;
   s.logs.forEach(l => { r[`l:${l.id}`] = l; });
   for (const [d, m] of Object.entries(s.growth)) r[`m:${d}`] = m;
   if (!s.weightPrivate) for (const [d, kg] of Object.entries(s.weights)) r[`w:${d}`] = kg;
-  for (const [d, c] of Object.entries(s.checkins)) r[`y:${d}`] = c;
+  if (!s.checkinsPrivate) for (const [d, c] of Object.entries(s.checkins)) r[`y:${d}`] = c;
   s.bagItems.forEach(i => { r[`ke:${i.id}`] = i; });
   return r;
 }
@@ -39,7 +40,7 @@ function unflatten(r) {
   return cleanState({
     ...r.s, running: r.r, appointments: of('a:'), tasks: of('t:'), contractions: of('c:'), diary: of('d:'),
     done: map('v:'), ownNames: of('e:'), votes: { a: map('na:'), b: map('nb:') },
-    plan: map('g:'), bag: map('k:'), bagItems: of('ke:'), baby: r.b, logs: of('l:'), growth: map('m:'), weights: map('w:'), checkins: map('y:'),
+    plan: map('g:'), bag: map('k:'), bagItems: of('ke:'), baby: r.b, guests: of('z:'), logs: of('l:'), growth: map('m:'), weights: map('w:'), checkins: map('y:'),
   });
 }
 
@@ -53,7 +54,7 @@ export function mark(prev, next, now = Date.now()) {
 }
 /* Verhoog KINDS als er een nieuw soort regel bijkomt. Een oudere app heeft die regels wel gezien maar
    weggegooid; na het bijwerken vergeet hij dat en haalt hij alles opnieuw op, zonder iets te wissen. */
-const KINDS = 5;
+const KINDS = 6;
 export function relearn(state) {
   if (!state.sync || state.sync.kinds === KINDS) return state;
   const have = flatten(state), sync = structuredClone(state.sync);
@@ -83,8 +84,9 @@ export function merge(state, rows) {
       if (isPhoto && !v) { dels.add(k.slice(2)); puts.delete(k.slice(2)); }
     } else meta[k] = { t: m.t, nr, dirty: !(t === m.t && theirs === mine) };
   }
-  const next = { ...unflatten(local), me: state.me, weightPrivate: state.weightPrivate, sync };
+  const next = { ...unflatten(local), me: state.me, weightPrivate: state.weightPrivate, checkinsPrivate: state.checkinsPrivate, sync };
   if (state.weightPrivate) next.weights = state.weights;
+  if (state.checkinsPrivate) next.checkins = state.checkins;
   // Is een foto elders weggehaald, maar gebruikt de winnende dagboekregel hem nog? Dan blijft hij.
   for (const d of next.diary) {
     const id = d.photo && photoKey(d);

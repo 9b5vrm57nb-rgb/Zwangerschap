@@ -5,6 +5,8 @@ import { emptyState } from '../js/logic.js';
 import * as B from '../js/birth.js';
 import { TASKS } from '../js/data.js';
 import { readFileSync } from 'node:fs';
+import * as F from '../js/food.js';
+import { icsFor } from '../js/calendar.js';
 import * as K from '../js/baby.js';
 import * as H from '../js/health.js';
 import * as N from '../js/names.js';
@@ -90,7 +92,7 @@ test('bijwerken vanaf een versie die namen niet kende, wist niets', () => {
 test('geboorteplan en koffer lopen gelijk', () => {
   const ids = [...B.PLAN.flatMap(g => g.items.map(i => i.id)), ...B.BAG.flatMap(g => g.items.map(i => i[0]))];
   assert.equal(new Set(ids).size, ids.length);
-  assert.deepEqual(TASKS.filter(t => t.page).map(t => t.page), ['plan', 'koffer']);
+  assert.deepEqual(TASKS.filter(t => t.page).map(t => t.page), ['kaartjes', 'plan', 'koffer']);
   const s = phone(1, {});
   const a = edit(s, x => { x.plan.pijn = { picks: ['Ademhaling'], text: 'Rustig aan' }; x.bag.id = 'in'; x.bag.bh = 'niet'; x.bagItems.push({ id: 'eigen-1', title: 'Kussen', group: 'jij' }); }, 100);
   const b = Y.merge(s, rows(a, ['g:pijn', 'k:id', 'k:bh', 'ke:eigen-1'])).next;
@@ -101,8 +103,8 @@ test('geboorteplan en koffer lopen gelijk', () => {
   assert.deepEqual(Y.merge(a, rows(c, ['g:pijn'])).next.plan, {});
 });
 test('inhoud is Belgisch', () => {
-  for (const t of [...TASKS, ...K.BABY_TASKS, ...K.TIPS]) if (t.url) assert.match(new URL(t.url).hostname, /\.be$/, t.id);
-  for (const f of ['app', 'data', 'birth', 'health', 'baby']) {
+  for (const t of [...TASKS, ...K.BABY_TASKS, ...K.TIPS, ...F.FOOD_SOURCES.map(([id, url]) => ({ id, url }))]) if (t.url) assert.match(new URL(t.url).hostname, /\.be$/, t.id);
+  for (const f of ['app', 'data', 'birth', 'health', 'baby', 'food']) {
     assert.doesNotMatch(readFileSync(new URL(`../js/${f}.js`, import.meta.url), 'utf8'), /verloskundige|nederland|rijksoverheid|rivm|\bpns\b|UWV|wekenprik|wekenecho|vluchtkoffer|ruggenprik|zorgpas/i, f);
   }
 });
@@ -155,4 +157,30 @@ test('babyfase: optellen, leeftijd en advies', () => {
   const b = Y.merge(s, rows(a, ['b', 'l:1', 'l:2', 'm:2027-04-18'])).next;
   assert.deepEqual([b.baby, b.logs, b.growth], [a.baby, a.logs, a.growth]);
   assert.equal(Y.canon(Y.flatten(b)), Y.canon(Y.flatten(a)));
+});
+test('eten zoeken', () => {
+  const first = q => F.searchFood(q)[0]?.name;
+  assert.equal(new Set(F.FOODS.map(f => f.name)).size, F.FOODS.length);
+  for (const f of F.FOODS) assert.ok(F.VERDICTS[f.verdict] && f.why, f.name);
+  assert.equal(first('feta'), 'Feta'); assert.equal(first('AMERICAIN'), 'Américain préparé'); assert.equal(first('hesp') !== undefined, true);
+  for (const q of ['feta', 'brie', 'mozzarella']) assert.equal(F.searchFood(q)[0].verdict, 'nee');
+  assert.deepEqual(F.searchFood('sushi').map(f => f.verdict).sort(), ['nee', 'op']);
+  assert.equal(F.searchFood('baksteen').length, 0);
+  assert.ok(F.searchFood('', 'nee').every(f => f.verdict === 'nee'));
+});
+test('agendabestand', () => {
+  const t = icsFor({ id: 'x', title: 'Echo; week 20, samen', when: '2027-01-05T10:30', place: 'é'.repeat(60) }, new Date(0));
+  assert.match(t, /SUMMARY:Echo\\; week 20\\, samen\r\n/);
+  assert.ok(t.split('\r\n').every(l => new TextEncoder().encode(l).length <= 75));
+  assert.ok(t.replace(/\r\n /g, '').includes(`LOCATION:${'é'.repeat(60)}`));
+  assert.ok(t.includes(`DTSTART:${new Date('2027-01-05T10:30').toISOString().slice(0, 19).replace(/[-:]/g, '')}Z`));
+});
+test('klachten privé en gastenlijst', () => {
+  const s = phone(1, { checkins: { '2026-12-01': { levels: { moe: 1 }, text: '' } } });
+  const g = { id: 'g', name: 'Oma', address: 'Straat 1\n9000 Gent', sugar: 2, card: true, given: false };
+  const a = edit(s, x => { x.checkinsPrivate = true; x.guests = [g]; }, 100);
+  const b = Y.merge(s, rows(a, ['y:2026-12-01', 'z:g'])).next;
+  assert.deepEqual([b.checkins, b.guests], [{}, [g]]);
+  const c = Y.merge(a, rows(b, ['z:g'])).next;
+  assert.ok(c.checkinsPrivate && c.checkins['2026-12-01']);
 });
