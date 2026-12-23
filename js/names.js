@@ -1,20 +1,22 @@
 // Namen om uit te kiezen. Dit is een eigen selectie, geen ranglijst.
 const M = `Emma Julia Mila Sophie Olivia Yara Saar Nora Tess Noor Milou Sara Liv Evi Zoë Lotte Anna Fenna Lauren Eva
-Lynn Nina Elin Maud Isa Roos Fien Lena Vera Sofie Hailey Nova Loïs Maria Lieke Bo Femke Julie Elise Olivia Ella Livia
+Lynn Nina Elin Maud Isa Roos Fien Lena Vera Sofie Hailey Nova Loïs Maria Lieke Bo  Julie Elise Olivia Ella Livia
 Hannah Jasmijn Fleur Sanne Iris Amy Lisa Rosa Lina Maya Suze Feline Jara Ivy Naomi Esmée Puck Floor Pleun Veerle Linde
 Merel Marit Jet Juna Alya Amina Aisha Fatima Samira Yasmin Inaya Leyla Ayla Elif Zeynep Lola Luna Lily Sofia Aurora Norah
 Benthe Britt Carlijn Charlotte Amélie Elisabeth Johanna Margot Josephine Philine Willemijn Hanna Ilse Marijn Tirza Mirthe
-Janna Wende Annelie Doutzen Jikke Nienke Sietske Fay Romy Bente Kiki Tara Vita Zara`;
+Janna Wende Annelie     Fay Romy Bente Kiki Tara Vita Zara
+Marie Louise Lore Camille Elena Axelle Juliette Renée Margaux Nore Oona Laure Helena Hélène Lotte Ellis Febe Amber Astrid Lara Jade Mira Paulien Roxanne Stella Ines Aline`;
 const J = `Noah Liam Luca Lucas Mees Finn James Milan Levi Sem Daan Noud Luuk Adam Sam Hugo Benjamin Bram Mason Thomas
-Gijs Boaz Siem Thijs Teun Jesse Guus Max Lars Ties Jens Julian Tobias Jack Otis Floris Willem Jan Pieter Hendrik Jurre
+Gijs  Siem Thijs Teun Jesse Guus Max Lars Ties Jens Julian Tobias Jack Otis Floris Willem Jan Pieter Hendrik Jurre
 Morris Olivier David Mats Stijn Ruben Tijn Mohammed Ali Yusuf Ibrahim Omar Bilal Ilyas Amir Hamza Zayn Emir Kerem Cas Dex
-Joep Koen Mick Niek Oscar Pepijn Quinten Rens Sven Tygo Vince Wout Xavi Abel Aron Berend Casper Dirk Elias Felix Gerben
-Hidde Ivo Jelle Joris Kasper Lasse Maarten Nathan Oliver Philip Rutger Samuel Sietse Tjeerd Valentijn Wessel Douwe Fedde Jorn
-Louis Arthur Victor Leon Simon Jonas Jaap Kees Tibbe`;
+Joep Koen Mick Niek Oscar Pepijn Quinten Rens Sven  Vince Wout Xavi Abel Aron Berend Casper Dirk Elias Felix 
+ Ivo  Joris Kasper Lasse Maarten Nathan Oliver Philip Rutger Samuel   Valentijn    Jorn
+Louis Arthur Victor Leon Simon Jonas Tibbe
+Lowie Kobe Seppe Wannes Warre Arne Stan Robbe Senne Ferre Viktor Gust Miel Maxim Mathis Mathias Emiel Jef Cyriel Achiel Basiel Jasper Lander Matteo Alexander Emile Briek Jules Rik Wolf`;
 const U = `Robin Charlie Jip Sam Noa Senna Bo Alex Kai Sky River Jamie Lou Puck Quinn Riley Luca Marijn Jools Jona Micha
 Dani Rowan Remy Pip Yoni Sasha Eden Nour`;
 
-const words = t => t.split(/\s+/);
+const words = t => t.trim().split(/\s+/);
 const both = new Set(words(U));
 // g: m = meisje, j = jongen, b = allebei
 export const NAMES = [

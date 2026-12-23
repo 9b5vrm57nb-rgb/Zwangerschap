@@ -37,8 +37,8 @@ export function clock(ms) {
 }
 
 /* Herkent een regelmatig patroon: een uur lang weeën, gemiddeld om de 5 minuten of
-   vaker en gemiddeld minstens 40 seconden lang. Nederlandse folders noemen 3 tot 5
-   minuten en 40 tot 60 seconden; hier de ruime kant, zodat de app eerder zegt: bel. */
+   vaker en gemiddeld minstens 40 seconden lang. Belgische ziekenhuizen noemen meestal
+   weeën om de 5 minuten gedurende een uur; hier de ruime kant, zodat de app eerder zegt: bel. */
 export function analyseContractions(list, now) {
   const c = list.filter(x => x.end).sort((a, b) => a.start - b.start);
   const last = c.at(-1);
@@ -65,6 +65,8 @@ export const emptyState = () => ({
   due: '', phone: '', callRule: '', appointments: [], tasks: [], done: {}, diary: [], contractions: [], running: null, sync: null,
   // me: wie deze telefoon gebruikt (a = zwanger, b = partner); blijft op dit toestel.
   ownNames: [], votes: { a: {}, b: {} }, me: null,
+  // plan: antwoorden per onderwerp; bag: 'in' of 'niet' (niet nodig) per spul.
+  plan: {}, bag: {}, bagItems: [],
 });
 
 const votes = v => Object.fromEntries(Object.entries(isObj(v) ? v : {}).filter(([, x]) => x === 'ja' || x === 'nee'));
@@ -86,6 +88,11 @@ export function cleanState(s) {
     running: s.running > 0 ? s.running : null,
     ownNames: list(s.ownNames).filter(n => str(n.name, 40)).map(n => ({ name: str(n.name, 40), g: ['m', 'j'].includes(n.g) ? n.g : 'b' })),
     votes: { a: votes(s.votes?.a), b: votes(s.votes?.b) },
+    plan: Object.fromEntries(Object.entries(isObj(s.plan) ? s.plan : {}).filter(([, a]) => isObj(a)).map(([id, a]) => [id, {
+      picks: (Array.isArray(a.picks) ? a.picks : []).filter(x => typeof x === 'string').map(x => str(x, 200)), text: str(a.text),
+    }])),
+    bag: Object.fromEntries(Object.entries(isObj(s.bag) ? s.bag : {}).filter(([, x]) => x === 'in' || x === 'niet')),
+    bagItems: list(s.bagItems).map(i => ({ id: str(i.id, 60), title: str(i.title, 200), group: str(i.group, 20) })),
   };
 }
 

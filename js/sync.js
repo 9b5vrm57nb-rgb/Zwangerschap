@@ -23,6 +23,9 @@ export function flatten(s) {
   s.diary.forEach(d => { r[`d:${d.id}`] = d; if (d.photo) r[`p:${photoKey(d)}`] = 1; });
   s.ownNames.forEach(n => { r[`e:${n.name}`] = n; });
   for (const who of ['a', 'b']) for (const [n, v] of Object.entries(s.votes[who])) r[`n${who}:${n}`] = v;
+  for (const [id, a] of Object.entries(s.plan)) r[`g:${id}`] = a;
+  for (const [id, x] of Object.entries(s.bag)) r[`k:${id}`] = x;
+  s.bagItems.forEach(i => { r[`ke:${i.id}`] = i; });
   return r;
 }
 function unflatten(r) {
@@ -31,6 +34,7 @@ function unflatten(r) {
   return cleanState({
     ...r.s, running: r.r, appointments: of('a:'), tasks: of('t:'), contractions: of('c:'), diary: of('d:'),
     done: map('v:'), ownNames: of('e:'), votes: { a: map('na:'), b: map('nb:') },
+    plan: map('g:'), bag: map('k:'), bagItems: of('ke:'),
   });
 }
 
@@ -44,7 +48,7 @@ export function mark(prev, next, now = Date.now()) {
 }
 /* Verhoog KINDS als er een nieuw soort regel bijkomt. Een oudere app heeft die regels wel gezien maar
    weggegooid; na het bijwerken vergeet hij dat en haalt hij alles opnieuw op, zonder iets te wissen. */
-const KINDS = 2;
+const KINDS = 3;
 export function relearn(state) {
   if (!state.sync || state.sync.kinds === KINDS) return state;
   const have = flatten(state), sync = structuredClone(state.sync);

@@ -1,5 +1,13 @@
 // Nieuwste versie bovenaan. Het nummer moet gelijk zijn aan VERSION in sw.js.
 export const CHANGELOG = [
+  { version: '1.5', date: '2026-12-23', items: [
+    'Alles is nu voor België: echo’s, vaccins, moederschapsrust, geboorteverlof, Groeipakket en aangifte.',
+    'Bij Regelen staan daardoor nieuwe taken. Sommige moet je opnieuw afvinken.',
+    'Meer namen die je in Vlaanderen hoort bij Babynamen.',
+    'Geboorteplan: kies en schrijf op wat jullie belangrijk vinden, en deel het met je gynaecoloog of vroedvrouw.',
+    'Ziekenhuiskoffer: een paklijst om samen af te vinken, met ruimte voor eigen spullen.',
+    'Je vindt ze onderaan bij Week en ook bij Weeën.',
+  ] },
   { version: '1.4', date: '2026-12-23', items: [
     'Samen babynamen kiezen. Je vindt het onderaan bij Week. Jullie kiezen los van elkaar en zien een naam pas als jullie allebei ja zeiden.',
     'Je kunt ook zelf namen toevoegen.',

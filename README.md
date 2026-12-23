@@ -4,9 +4,10 @@ Een zwangerschapsapp voor twee, als webapp voor op het beginscherm. Zonder accou
 
 - **Week**: hoe ver je bent, met informatie per week op het lintmeter
 - **Afspraken**: controles en echo's, met vragenlijst en notities
-- **Regelen**: checklist voor Nederland, plus eigen taken
+- **Regelen**: checklist voor België (uitgangspunt Vlaanderen), plus eigen taken
 - **Dagboek**: tekst en (buik)foto's
 - **Babynamen** (via Week): los van elkaar kiezen, met een lijst van namen waar jullie allebei ja op zeiden
+- **Geboorteplan** en **Ziekenhuiskoffer** (via Week, Regelen en Weeën)
 - **Weeën**: timer, en wanneer je moet bellen
 - **Instellingen**: datum, telefoonnummer, kopie maken of openen, alles wissen
 

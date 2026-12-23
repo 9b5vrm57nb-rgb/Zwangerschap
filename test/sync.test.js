@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as Y from '../js/sync.js';
 import { emptyState } from '../js/logic.js';
+import * as B from '../js/birth.js';
+import { TASKS } from '../js/data.js';
+import { readFileSync } from 'node:fs';
 import * as N from '../js/names.js';
 
 const phone = (t, extra) => { const s = { ...emptyState(), due: '2027-04-18', ...extra }; s.sync = Y.newLink(s, 'x', t); return s; };
@@ -81,4 +84,23 @@ test('bijwerken vanaf een versie die namen niet kende, wist niets', () => {
   assert.equal(n.votes.a.Emma, 'ja');
   assert.ok(!n.sync.meta['na:Emma'].dirty);
   assert.equal(Y.relearn(n), n);
+});
+test('geboorteplan en koffer lopen gelijk', () => {
+  const ids = [...B.PLAN.flatMap(g => g.items.map(i => i.id)), ...B.BAG.flatMap(g => g.items.map(i => i[0]))];
+  assert.equal(new Set(ids).size, ids.length);
+  assert.deepEqual(TASKS.filter(t => t.page).map(t => t.page), ['plan', 'koffer']);
+  const s = phone(1, {});
+  const a = edit(s, x => { x.plan.pijn = { picks: ['Ademhaling'], text: 'Rustig aan' }; x.bag.id = 'in'; x.bag.bh = 'niet'; x.bagItems.push({ id: 'eigen-1', title: 'Kussen', group: 'jij' }); }, 100);
+  const b = Y.merge(s, rows(a, ['g:pijn', 'k:id', 'k:bh', 'ke:eigen-1'])).next;
+  assert.deepEqual([b.plan, b.bag, b.bagItems], [a.plan, a.bag, a.bagItems]);
+  assert.equal(B.bagCount(b).packed, 1);
+  assert.match(B.planText(b), /pijnstilling\?\n- Ademhaling\n- Rustig aan/);
+  const c = edit(b, x => { delete x.plan.pijn; }, 200);
+  assert.deepEqual(Y.merge(a, rows(c, ['g:pijn'])).next.plan, {});
+});
+test('inhoud is Belgisch', () => {
+  for (const t of TASKS) if (t.url) assert.match(new URL(t.url).hostname, /\.be$/, t.id);
+  for (const f of ['app', 'data', 'birth']) {
+    assert.doesNotMatch(readFileSync(new URL(`../js/${f}.js`, import.meta.url), 'utf8'), /verloskundige|nederland|rijksoverheid|rivm|\bpns\b|UWV|wekenprik|wekenecho|vluchtkoffer|ruggenprik|zorgpas/i, f);
+  }
 });

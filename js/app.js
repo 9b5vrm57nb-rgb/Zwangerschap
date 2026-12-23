@@ -3,6 +3,7 @@ import * as db from './db.js';
 import { SIZES, WEEKS, TASKS, CALL_NOW } from './data.js';
 import * as Y from './sync.js';
 import * as N from './names.js';
+import * as B from './birth.js';
 import { CHANGELOG } from './changelog.js';
 
 const main = document.getElementById('main');
@@ -29,7 +30,7 @@ function h(tag, props = {}, ...kids) {
   return el;
 }
 const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
-const fmt = (iso, opts) => new Intl.DateTimeFormat('nl-NL', opts).format(new Date(iso.length === 10 ? `${iso}T12:00` : iso));
+const fmt = (iso, opts) => new Intl.DateTimeFormat('nl-BE', opts).format(new Date(iso.length === 10 ? `${iso}T12:00` : iso));
 const longDate = iso => fmt(iso, { day: 'numeric', month: 'long', year: 'numeric' });
 const when = iso => `${fmt(iso, { weekday: 'long', day: 'numeric', month: 'long' })} om ${iso.slice(11, 16)}`;
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -160,20 +161,20 @@ function viewWeek() {
     h('section', { class: 'weektext' },
       h('div', { class: 'row' }, h('h2', {}, `Week ${w}`),
         w !== current && h('button', { class: 'quiet', onclick: () => { shownWeek = null; render(); } }, 'Naar deze week')),
-      size && h('p', { class: 'size' }, h('strong', {}, `${String(size[0]).replace('.', ',')} cm`), size[1] && h('strong', {}, `${size[1].toLocaleString('nl-NL')} gram`),
+      size && h('p', { class: 'size' }, h('strong', {}, `${String(size[0]).replace('.', ',')} cm`), size[1] && h('strong', {}, `${size[1].toLocaleString('nl-BE')} gram`),
         h('small', {}, `Gemiddeld, van kruin tot ${w < 14 ? 'stuit' : 'hiel'}. Elke baby groeit anders. Bij jullie echo hoort een eigen schatting.`)),
       h('h3', {}, 'De baby'), h('p', {}, baby),
       h('h3', {}, 'Jij'), h('p', {}, you)),
     h('section', {}, h('h2', {}, 'Wat komt eraan'),
       h('ul', { class: 'lines' },
         h('li', {}, h('button', { class: 'line', onclick: () => go('afspraken') },
-          next ? [h('b', {}, next.title), h('span', {}, when(next.when))] : [h('b', {}, 'Nog geen afspraak'), h('span', {}, 'Voeg je eerstvolgende controle toe')])),
+          next ? [h('b', {}, next.title), h('span', {}, when(next.when))] : [h('b', {}, 'Nog geen afspraak'), h('span', {}, 'Voeg je eerstvolgende raadpleging toe')])),
         h('li', {}, h('button', { class: 'line', onclick: () => go('regelen') },
           h('b', {}, todo.length ? `${plural(todo.length, 'ding', 'dingen')} te regelen` : 'Alles van nu is geregeld'),
           todo.length > 0 && h('span', {}, `Bijvoorbeeld: ${todo[0].title.replace(/^./, c => c.toLowerCase())}`))))),
-    h('section', {}, h('h2', {}, 'Samen kiezen'), h('ul', { class: 'lines' }, h('li', {}, h('button', { class: 'line', onclick: () => go('namen') },
-      h('b', {}, 'Babynamen'), h('span', {}, namesSummary()))))),
-    h('p', { class: 'fine' }, 'De teksten zijn algemene informatie en niet door een zorgverlener nagekeken. Je verloskundige kent jouw situatie.'),
+    h('section', {}, h('h2', {}, 'Samen voorbereiden'), h('ul', { class: 'lines' },
+      pageLine('namen', 'Babynamen', namesSummary()), pageLine('plan', 'Geboorteplan', planSummary()), pageLine('koffer', 'Ziekenhuiskoffer', bagSummary()))),
+    h('p', { class: 'fine' }, 'De teksten zijn algemene informatie en niet door een zorgverlener nagekeken. Je gynaecoloog en vroedvrouw kennen jouw situatie.'),
   ];
 }
 
@@ -181,7 +182,7 @@ function viewWeek() {
 
 function editAppointment(a) {
   const isNew = !a;
-  a ??= { id: newId(), title: 'Controle verloskundige', when: '', place: '', notes: '', questions: [] };
+  a ??= { id: newId(), title: 'Raadpleging gynaecoloog', when: '', place: '', notes: '', questions: [] };
   sheet(isNew ? 'Nieuwe afspraak' : 'Afspraak wijzigen', [
     field('Wat', h('input', { name: 'title', required: true, value: a.title, maxlength: 200 })),
     field('Wanneer', h('input', { name: 'when', type: 'datetime-local', required: true, value: a.when })),
@@ -222,7 +223,7 @@ function viewAppointments() {
   return [
     h('header', { class: 'top' }, h('h1', {}, 'Afspraken'), h('button', { class: 'primary', onclick: () => editAppointment() }, 'Toevoegen')),
     next.length ? h('ul', { class: 'items' }, next.map(appointmentItem))
-      : h('p', { class: 'empty' }, 'Er staat niets gepland. Voeg een controle of echo toe en schrijf er meteen je vragen bij.'),
+      : h('p', { class: 'empty' }, 'Er staat niets gepland. Voeg een raadpleging of echo toe en schrijf er meteen je vragen bij.'),
     past.length > 0 && h('details', {}, h('summary', {}, `Geweest (${past.length})`), h('ul', { class: 'items' }, past.map(appointmentItem))),
   ];
 }
@@ -237,6 +238,7 @@ function taskItem(t, own) {
     } }), h('span', {}, h('b', {}, t.title),
       !own && h('small', {}, t.to == null ? `Vanaf week ${t.from}` : `Week ${t.from} tot en met ${t.to}`))),
     t.text && h('p', {}, t.text, t.url && [' ', h('a', { href: t.url, target: '_blank', rel: 'noopener noreferrer' }, `Meer op ${new URL(t.url).hostname.replace('www.', '')}`)]),
+    !own && t.page && h('button', { class: 'quiet', onclick: () => go(t.page) }, t.pageText),
     own && h('button', { class: 'quiet red', 'aria-label': `${t.title} verwijderen`, onclick: () => confirm('Deze taak verwijderen?') && change(s => {
       s.tasks = s.tasks.filter(x => x.id !== t.id); delete s.done[t.id];
     }) }, 'Verwijderen'));
@@ -260,7 +262,7 @@ function viewTasks() {
     group('Al geweest', over.map(t => taskItem(t)), 'De aangeraden periode is voorbij. Vink af wat klaar is en kijk wat nog nodig is.'),
     later.length > 0 && h('details', {}, h('summary', {}, `Later (${later.length})`), h('ul', { class: 'items' }, later.map(t => taskItem(t)))),
     done.length > 0 && h('details', {}, h('summary', {}, `Klaar (${done.length})`), h('ul', { class: 'items' }, done.map(([t, o]) => taskItem(t, o)))),
-    h('p', { class: 'fine' }, 'Regels nagekeken in december 2026. Controleer bedragen en termijnen via de links.'),
+    h('p', { class: 'fine' }, 'Regels voor België, nagekeken in december 2026. Controleer bedragen en termijnen via de links.'),
   ];
 }
 
@@ -327,6 +329,9 @@ function viewDiary() {
 
 /* ---------- babynamen ---------- */
 
+const pageLine = (page, title, text) => h('li', {}, h('button', { class: 'line', onclick: () => go(page) }, h('b', {}, title), h('span', {}, text)));
+const backButton = () => h('button', { class: 'quiet', onclick: () => go(cameFrom) }, 'Terug');
+
 const WHO = { a: 'wie zwanger is', b: 'de partner' };
 let nameFilter = 'alles', lastVote = null;
 function namesSummary() {
@@ -364,7 +369,7 @@ function addName() {
 }
 
 function viewNames() {
-  const head = h('header', { class: 'top' }, h('h1', {}, 'Babynamen'), h('button', { class: 'quiet', onclick: () => go('week') }, 'Terug'));
+  const head = h('header', { class: 'top' }, h('h1', {}, 'Babynamen'), backButton());
   if (!S.me) {
     return [head, h('section', {}, h('h2', {}, 'Wie gebruikt deze telefoon?'),
       h('p', {}, 'Zo houdt de app jullie keuzes uit elkaar. Kies op elke telefoon iemand anders.'),
@@ -399,12 +404,90 @@ function viewNames() {
   ];
 }
 
+/* ---------- geboorteplan ---------- */
+
+const planItems = B.PLAN.flatMap(g => g.items);
+const planned = () => planItems.filter(i => B.answer(S, i.id).length).length;
+const planSummary = () => (planned() ? `${planned()} van de ${planItems.length} onderwerpen ingevuld` : 'Schrijf op wat jullie belangrijk vinden');
+
+function editPlan(item) {
+  const a = S.plan[item.id] ?? { picks: [], text: '' };
+  // Een eerder gekozen antwoord blijft staan, ook als het niet meer in de lijst zit.
+  const opts = [...new Set([...item.opts, ...a.picks])];
+  sheet(item.q, [
+    item.hint && h('p', {}, item.hint),
+    opts.length > 0 && h('div', { class: 'checks plain' }, opts.map(o => h('label', {}, h('input', { type: 'checkbox', name: 'pick', value: o, checked: a.picks.includes(o) }), h('span', {}, o)))),
+    field(opts.length ? 'In eigen woorden' : 'Jullie antwoord', h('textarea', { name: 'text', rows: 4, value: a.text })),
+  ], {
+    save: f => {
+      const picks = [...f.querySelectorAll('[name=pick]:checked')].map(x => x.value), text = val(f, 'text');
+      return change(s => { if (picks.length || text) s.plan[item.id] = { picks, text }; else delete s.plan[item.id]; });
+    },
+  });
+}
+
+async function sharePlan() {
+  const text = B.planText(S);
+  try {
+    if (navigator.share) await navigator.share({ title: 'Geboorteplan', text });
+    else { await navigator.clipboard.writeText(text); toast('Geboorteplan gekopieerd.'); }
+  } catch (e) { if (e.name !== 'AbortError') toast('Delen is niet gelukt. Probeer het opnieuw.'); }
+}
+
+function viewPlan() {
+  return [
+    h('header', { class: 'top' }, h('h1', {}, 'Geboorteplan'), backButton()),
+    h('p', {}, 'Vul in wat jullie belangrijk vinden en sla over wat niet past. Bespreek het vóór week 36 met je gynaecoloog of vroedvrouw. Het zijn wensen: een bevalling kan anders lopen en je mag je altijd bedenken.'),
+    planned() > 0 && h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: sharePlan }, navigator.share ? 'Plan delen' : 'Plan kopiëren')),
+    B.PLAN.map(g => h('section', {}, h('h2', {}, g.title), h('ul', { class: 'lines' }, g.items.map(i => {
+      const a = B.answer(S, i.id);
+      return h('li', {}, h('button', { class: 'line', onclick: () => editPlan(i) }, h('b', {}, i.q),
+        a.length ? a.map(x => h('span', { class: 'answer pre' }, x)) : h('span', {}, 'Nog niet ingevuld')));
+    })))),
+  ];
+}
+
+/* ---------- ziekenhuiskoffer ---------- */
+
+function bagSummary() {
+  const { total, packed } = B.bagCount(S);
+  return packed === total ? 'Alles is ingepakt' : `${packed} van de ${total} ingepakt`;
+}
+
+function viewBag() {
+  const g = now();
+  const put = (id, v) => change(s => { if (v) s.bag[id] = v; else delete s.bag[id]; });
+  const add = () => sheet('Iets toevoegen', [
+    field('Wat moet er mee?', h('input', { name: 'title', required: true, maxlength: 200 })),
+    field('Bij', h('select', { name: 'group' }, B.BAG.map(x => h('option', { value: x.id }, x.title)))),
+  ], { saveText: 'Toevoegen', save: f => (val(f, 'title') ? change(s => { s.bagItems.push({ id: `eigen-${newId()}`, title: val(f, 'title'), group: f.elements.group.value }); }) : false) });
+  const known = new Set(B.BAG.map(x => x.id));
+  const own = x => S.bagItems.filter(i => i.group === x.id || (x === B.BAG[0] && !known.has(i.group)));
+  const line = (id, title, isOwn) => h('li', { class: 'row packrow' },
+    h('label', {}, h('input', { type: 'checkbox', checked: S.bag[id] === 'in', onchange: e => put(id, e.target.checked ? 'in' : null) }), h('span', {}, title)),
+    isOwn ? h('button', { class: 'quiet red', 'aria-label': `${title} verwijderen`, onclick: () => confirm(`${title} van de lijst halen?`) && change(s => { s.bagItems = s.bagItems.filter(i => i.id !== id); delete s.bag[id]; }) }, 'Verwijderen')
+      : h('button', { class: 'quiet', 'aria-label': `${title}: niet nodig`, onclick: () => put(id, 'niet') }, 'Niet nodig'));
+  const skipped = B.BAG.flatMap(x => x.items).filter(([id]) => S.bag[id] === 'niet');
+  return [
+    h('header', { class: 'top' }, h('h1', {}, 'Ziekenhuiskoffer'), backButton()),
+    h('p', {}, h('strong', {}, `${bagSummary()}. `), g.week < 34 ? 'Zet hem rond week 34 tot 36 klaar.' : 'Zet hem klaar op een plek die jullie allebei weten.',
+      ' Vraag het ziekenhuis wat je zelf moet meebrengen.'),
+    h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: add }, 'Iets toevoegen')),
+    B.BAG.map(x => {
+      const lines = [...x.items.filter(([id]) => S.bag[id] !== 'niet').map(([id, t]) => line(id, t)), ...own(x).map(i => line(i.id, i.title, true))];
+      return lines.length > 0 && h('section', {}, h('h2', {}, x.title), h('ul', { class: 'names' }, lines));
+    }),
+    skipped.length > 0 && h('details', {}, h('summary', {}, `Niet nodig (${skipped.length})`), h('ul', { class: 'names' }, skipped.map(([id, t]) =>
+      h('li', { class: 'row' }, h('span', {}, t), h('button', { class: 'quiet', 'aria-label': `${t}: toch nodig`, onclick: () => put(id, null) }, 'Toch nodig'))))),
+  ];
+}
+
 /* ---------- weeën ---------- */
 
 function callButton() {
   const tel = S.phone.replace(/[^\d+]/g, '');
-  return tel ? h('a', { class: 'primary call', href: `tel:${tel}` }, 'Bel de verloskundige')
-    : h('button', { class: 'quiet', onclick: openSettings }, 'Nummer van je verloskundige invullen');
+  return tel ? h('a', { class: 'primary call', href: `tel:${tel}` }, 'Bel het verloskwartier')
+    : h('button', { class: 'quiet', onclick: openSettings }, 'Nummer van het verloskwartier invullen');
 }
 
 function viewContractions() {
@@ -423,8 +506,8 @@ function viewContractions() {
     h('header', { class: 'top' }, h('h1', {}, 'Weeën')),
     h('div', { class: urgent ? 'advice urgent' : 'advice', role: 'status' },
       early ? [h('b', {}, `Je bent ${g.week}+${g.day}. Heb je weeën vóór 37 weken, bel dan direct.`), h('span', {}, 'Wacht niet tot je ze hebt getimed.')]
-        : a.regular ? [h('b', {}, 'De weeën komen regelmatig. Bel je verloskundige.'), h('span', {}, 'Ze komen al ongeveer een uur gemiddeld om de 5 minuten of vaker.')]
-          : [h('b', {}, 'Volg de afspraak met je verloskundige.'), h('span', {}, 'De app kan niet beoordelen of je kunt wachten. Bel bij twijfel, ook ’s nachts.')],
+        : a.regular ? [h('b', {}, 'De weeën komen regelmatig. Bel het verloskwartier.'), h('span', {}, 'Ze komen al ongeveer een uur gemiddeld om de 5 minuten of vaker.')]
+          : [h('b', {}, 'Volg de afspraak met je gynaecoloog of vroedvrouw.'), h('span', {}, 'De app kan niet beoordelen of je kunt wachten. Bel bij twijfel, ook ’s nachts.')],
       S.callRule && h('span', { class: 'pre' }, `Jullie afspraak: ${S.callRule}`),
       callButton()),
     h('button', { class: S.running ? 'timer on' : 'timer', onclick: toggle },
@@ -445,6 +528,7 @@ function viewContractions() {
           h('td', {}, gap ? (gap < 7200000 ? L.clock(gap) : 'lang') : ''),
           h('td', {}, h('button', { class: 'quiet', 'aria-label': `Wee van ${L.localMinute(d).slice(11)} verwijderen`, onclick: () => confirm('Deze wee verwijderen?') && change(s => { s.contractions = s.contractions.filter(x => x.start !== c.start); }) }, 'Wis')));
       }))))),
+    h('section', {}, h('h2', {}, 'Bij de hand'), h('ul', { class: 'lines' }, pageLine('plan', 'Geboorteplan', planSummary()), pageLine('koffer', 'Ziekenhuiskoffer', bagSummary()))),
     h('section', {}, h('h2', {}, 'Bel altijd direct als'), h('ul', { class: 'bullets' }, CALL_NOW.map(x => h('li', {}, x))),
       h('p', {}, 'Is er direct levensgevaar? Bel ', h('a', { href: 'tel:112' }, '112'), '.')),
   ];
@@ -455,8 +539,8 @@ function viewContractions() {
 function openSettings() {
   const dlg = sheet('Instellingen', [
     dueFields(S.due),
-    field('Telefoon verloskundige', h('input', { name: 'phone', type: 'tel', value: S.phone, maxlength: 40 }), 'Het spoednummer, dat ook ’s nachts werkt'),
-    field('Wanneer moeten jullie bellen?', h('textarea', { name: 'callRule', rows: 3, value: S.callRule }), 'De afspraak met je verloskundige. Dit staat bij de weeëntimer.'),
+    field('Telefoon verloskwartier', h('input', { name: 'phone', type: 'tel', value: S.phone, maxlength: 40 }), 'Of het nummer van je vroedvrouw. Kies een nummer dat ook ’s nachts werkt.'),
+    field('Wanneer moeten jullie bellen?', h('textarea', { name: 'callRule', rows: 3, value: S.callRule }), 'De afspraak met je gynaecoloog of vroedvrouw. Dit staat bij de weeëntimer.'),
   ], {
     save: f => {
       const same = f.elements.kind.value === 'due' && f.elements.date.value === S.due;
@@ -701,7 +785,10 @@ async function watchUpdates() {
 
 /* ---------- tekenen ---------- */
 
-function go(t) { tab = t; shownWeek = null; render(); scrollTo(0, 0); }
+// Pagina's die je vanaf een tabblad opent; Terug gaat naar dat tabblad.
+const isTab = t => TABS.some(([id]) => id === t);
+let cameFrom = 'week';
+function go(t) { if (isTab(tab) && !isTab(t)) cameFrom = tab; tab = t; shownWeek = null; render(); scrollTo(0, 0); }
 
 let lastTab;
 function render() {
@@ -709,10 +796,10 @@ function render() {
   lastTab = tab;
   nav.hidden = !S.due;
   if (!S.due) { main.replaceChildren(viewStart(), versionLine()); return; }
-  const views = { week: viewWeek, afspraken: viewAppointments, regelen: viewTasks, dagboek: viewDiary, ween: viewContractions, namen: viewNames };
-  main.replaceChildren(...[views[tab]()].flat().filter(Boolean), versionLine());
+  const views = { week: viewWeek, afspraken: viewAppointments, regelen: viewTasks, dagboek: viewDiary, ween: viewContractions, namen: viewNames, plan: viewPlan, koffer: viewBag };
+  main.replaceChildren(...[views[tab]()].flat(Infinity).filter(Boolean), versionLine());
   main.querySelectorAll('details').forEach(d => { d.open = opened.includes(d.querySelector('summary').textContent.split(' (')[0]); });
-  nav.replaceChildren(...TABS.map(([id, label]) => h('button', { 'aria-current': id === (tab === 'namen' ? 'week' : tab) ? 'page' : null, onclick: () => go(id) }, label)));
+  nav.replaceChildren(...TABS.map(([id, label]) => h('button', { 'aria-current': id === (isTab(tab) ? tab : cameFrom) ? 'page' : null, onclick: () => go(id) }, label)));
   const strip = main.querySelector('.tape');
   if (strip) {
     const m = strip.querySelector('[aria-pressed="true"]');
