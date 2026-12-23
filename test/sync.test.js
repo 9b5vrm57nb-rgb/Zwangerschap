@@ -5,6 +5,7 @@ import { emptyState } from '../js/logic.js';
 import * as B from '../js/birth.js';
 import { TASKS } from '../js/data.js';
 import { readFileSync } from 'node:fs';
+import * as H from '../js/health.js';
 import * as N from '../js/names.js';
 
 const phone = (t, extra) => { const s = { ...emptyState(), due: '2027-04-18', ...extra }; s.sync = Y.newLink(s, 'x', t); return s; };
@@ -100,7 +101,37 @@ test('geboorteplan en koffer lopen gelijk', () => {
 });
 test('inhoud is Belgisch', () => {
   for (const t of TASKS) if (t.url) assert.match(new URL(t.url).hostname, /\.be$/, t.id);
-  for (const f of ['app', 'data', 'birth']) {
+  for (const f of ['app', 'data', 'birth', 'health']) {
     assert.doesNotMatch(readFileSync(new URL(`../js/${f}.js`, import.meta.url), 'utf8'), /verloskundige|nederland|rijksoverheid|rivm|\bpns\b|UWV|wekenprik|wekenecho|vluchtkoffer|ruggenprik|zorgpas/i, f);
   }
+});
+test('klachten en gewicht; privégewicht verlaat de telefoon niet', () => {
+  const s = phone(1, { weights: { '2026-12-01': 65 } });
+  assert.ok(s.sync.meta['w:2026-12-01']);
+  const p = edit(s, x => { x.weightPrivate = true; x.checkins['2026-12-20'] = { levels: { moe: 1 }, text: '' }; }, 100);
+  assert.ok(!Object.keys(Y.flatten(p)).some(k => k.startsWith('w:')));
+  const other = Y.merge(s, rows(p, ['w:2026-12-01', 'y:2026-12-20'])).next;
+  assert.deepEqual([other.weights, other.checkins], [{}, p.checkins]);
+  const back = Y.merge(p, [{ k: 'w:2026-12-05', t: 500, v: 70, nr: 9 }]).next;
+  assert.deepEqual(back.weights, { '2026-12-01': 65 });
+  assert.ok(back.weightPrivate);
+  const more = edit(p, x => { x.weights['2026-12-22'] = 66; }, 200);
+  assert.ok(!more.sync.meta['w:2026-12-22']);
+  const shared = edit(more, x => { x.weightPrivate = false; }, 300);
+  assert.ok(shared.sync.meta['w:2026-12-22'].dirty && shared.sync.meta['w:2026-12-01'].dirty);
+});
+test('advies en invoer', () => {
+  assert.deepEqual(['68,5', '68.54', '20', 'abc', '700', ''].map(H.parseWeight), [68.5, 68.5, null, null, null, null]);
+  assert.equal(H.advice({ moe: 2 }, 160).length, 0);
+  assert.match(H.advice({ hoofdpijn: 2 }, 160)[0], /bel nu/);
+  assert.equal(H.advice({ hardebuik: 1 }, 258).length, 1);
+  assert.equal(H.advice({ hardebuik: 1 }, 259).length, 0);
+  for (const pts of [[['2026-12-01', 65], ['2026-12-01', 65]], [['2026-06-01', 60], ['2027-04-01', 78.4]]]) {
+    const m = H.chartModel(pts.map(([date, kg]) => ({ date, kg })), '2027-04-18', { l: 0, r: 100, t: 0, b: 100 });
+    for (const d of m.dots) assert.ok(d.x >= 0 && d.x <= 100 && d.y >= 0 && d.y <= 100);
+    assert.ok(m.kilos.length >= 3 && m.kilos.length <= 7 && m.weeks.length >= 2);
+  }
+  const s = { ...emptyState(), due: '2027-04-18', weights: { '2026-12-20': 66 }, checkins: { '2026-12-20': { levels: { moe: 2 }, text: 'x' }, '2026-10-01': { levels: { jeuk: 1 }, text: '' } } };
+  const t = H.healthText(s, '2026-12-23', d => d);
+  assert.match(t, /Moe: 1 dag, waarvan 1 erg/); assert.doesNotMatch(t, /Jeuk/); assert.match(t, /66,0 kg/);
 });

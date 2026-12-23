@@ -67,6 +67,8 @@ export const emptyState = () => ({
   ownNames: [], votes: { a: {}, b: {} }, me: null,
   // plan: antwoorden per onderwerp; bag: 'in' of 'niet' (niet nodig) per spul.
   plan: {}, bag: {}, bagItems: [],
+  // Per datum. weightPrivate: gewicht gaat niet naar de andere telefoon; die keuze blijft op dit toestel.
+  weights: {}, checkins: {}, weightPrivate: false,
 });
 
 const votes = v => Object.fromEntries(Object.entries(isObj(v) ? v : {}).filter(([, x]) => x === 'ja' || x === 'nee'));
@@ -92,6 +94,10 @@ export function cleanState(s) {
       picks: (Array.isArray(a.picks) ? a.picks : []).filter(x => typeof x === 'string').map(x => str(x, 200)), text: str(a.text),
     }])),
     bag: Object.fromEntries(Object.entries(isObj(s.bag) ? s.bag : {}).filter(([, x]) => x === 'in' || x === 'niet')),
+    weights: Object.fromEntries(Object.entries(isObj(s.weights) ? s.weights : {}).filter(([d, kg]) => isDate(d) && kg >= 30 && kg <= 250)),
+    checkins: Object.fromEntries(Object.entries(isObj(s.checkins) ? s.checkins : {}).filter(([d, c]) => isDate(d) && isObj(c)).map(([d, c]) => [d, {
+      levels: Object.fromEntries(Object.entries(isObj(c.levels) ? c.levels : {}).filter(([, l]) => l === 1 || l === 2)), text: str(c.text),
+    }])),
     bagItems: list(s.bagItems).map(i => ({ id: str(i.id, 60), title: str(i.title, 200), group: str(i.group, 20) })),
   };
 }

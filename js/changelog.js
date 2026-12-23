@@ -1,5 +1,10 @@
 // Nieuwste versie bovenaan. Het nummer moet gelijk zijn aan VERSION in sw.js.
 export const CHANGELOG = [
+  { version: '1.6', date: '2026-12-23', items: [
+    'Klachten bijhouden per dag, met uitleg wanneer je moet bellen. Je vindt het bij Week, onder Bijhouden.',
+    'Gewicht bijhouden met een grafiek. Je kunt kiezen om het alleen op je eigen telefoon te bewaren.',
+    'Een overzicht om te delen bij je raadpleging.',
+  ] },
   { version: '1.5', date: '2026-12-23', items: [
     'Alles is nu voor België: echo’s, vaccins, moederschapsrust, geboorteverlof, Groeipakket en aangifte.',
     'Bij Regelen staan daardoor nieuwe taken. Sommige moet je opnieuw afvinken.',

@@ -4,6 +4,7 @@ import { SIZES, WEEKS, TASKS, CALL_NOW } from './data.js';
 import * as Y from './sync.js';
 import * as N from './names.js';
 import * as B from './birth.js';
+import * as H from './health.js';
 import { CHANGELOG } from './changelog.js';
 
 const main = document.getElementById('main');
@@ -172,6 +173,7 @@ function viewWeek() {
         h('li', {}, h('button', { class: 'line', onclick: () => go('regelen') },
           h('b', {}, todo.length ? `${plural(todo.length, 'ding', 'dingen')} te regelen` : 'Alles van nu is geregeld'),
           todo.length > 0 && h('span', {}, `Bijvoorbeeld: ${todo[0].title.replace(/^./, c => c.toLowerCase())}`))))),
+    h('section', {}, h('h2', {}, 'Bijhouden'), h('ul', { class: 'lines' }, pageLine('gezond', 'Klachten en gewicht', healthSummary()))),
     h('section', {}, h('h2', {}, 'Samen voorbereiden'), h('ul', { class: 'lines' },
       pageLine('namen', 'Babynamen', namesSummary()), pageLine('plan', 'Geboorteplan', planSummary()), pageLine('koffer', 'Ziekenhuiskoffer', bagSummary()))),
     h('p', { class: 'fine' }, 'De teksten zijn algemene informatie en niet door een zorgverlener nagekeken. Je gynaecoloog en vroedvrouw kennen jouw situatie.'),
@@ -426,11 +428,11 @@ function editPlan(item) {
   });
 }
 
-async function sharePlan() {
-  const text = B.planText(S);
+const sharePlan = () => shareText('Geboorteplan', B.planText(S));
+async function shareText(title, text) {
   try {
-    if (navigator.share) await navigator.share({ title: 'Geboorteplan', text });
-    else { await navigator.clipboard.writeText(text); toast('Geboorteplan gekopieerd.'); }
+    if (navigator.share) await navigator.share({ title, text });
+    else { await navigator.clipboard.writeText(text); toast(`${title} gekopieerd.`); }
   } catch (e) { if (e.name !== 'AbortError') toast('Delen is niet gelukt. Probeer het opnieuw.'); }
 }
 
@@ -479,6 +481,133 @@ function viewBag() {
     }),
     skipped.length > 0 && h('details', {}, h('summary', {}, `Niet nodig (${skipped.length})`), h('ul', { class: 'names' }, skipped.map(([id, t]) =>
       h('li', { class: 'row' }, h('span', {}, t), h('button', { class: 'quiet', 'aria-label': `${t}: toch nodig`, onclick: () => put(id, null) }, 'Toch nodig'))))),
+  ];
+}
+
+/* ---------- klachten en gewicht ---------- */
+
+const sortedDays = o => Object.keys(o).sort().reverse();
+function healthSummary() {
+  const last = sortedDays(S.checkins)[0];
+  if (last === L.localISO()) return 'Vandaag ingevuld';
+  return last ? `Laatst ingevuld op ${longDate(last)}` : 'Schrijf op hoe je je voelt, handig voor je raadpleging';
+}
+const levelText = levels => H.SYMPTOMS.filter(([id]) => levels[id]).map(([id, name]) => (levels[id] === 2 ? `${name} (erg)` : name)).join(', ');
+const alarmBox = () => h('div', { class: 'advice urgent' }, h('b', {}, 'Bel direct, en vul dit later in, bij:'),
+  h('ul', { class: 'dots' }, H.ALARM.map(x => h('li', {}, x))), callButton());
+
+function editCheckin(date) {
+  const day = date ?? L.localISO();
+  const old = S.checkins[day];
+  const levels = { ...old?.levels };
+  const row = ([id, name]) => {
+    const buttons = [1, 2].map(n => h('button', { type: 'button', 'aria-label': `${name}: ${H.LEVELS[n]}`, 'aria-pressed': String(levels[id] === n), onclick: () => {
+      if (levels[id] === n) delete levels[id]; else levels[id] = n;
+      buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(levels[id] === i + 1)));
+    } }, H.LEVELS[n]));
+    return h('li', {}, h('span', {}, name), h('div', { class: 'levels' }, buttons));
+  };
+  sheet(old ? 'Klachten wijzigen' : 'Hoe voel je je?', [
+    alarmBox(),
+    field('Datum', h('input', { type: 'date', name: 'date', required: true, value: day, max: L.localISO() })),
+    h('ul', { class: 'symptoms' }, H.SYMPTOMS.map(row)),
+    field('Notitie', h('textarea', { name: 'text', rows: 3, value: old?.text ?? '' }), 'Bijvoorbeeld iets anders waar je last van hebt, of wat hielp'),
+  ], {
+    save: async f => {
+      const d = f.elements.date.value, text = val(f, 'text');
+      if (d !== day && S.checkins[d] && !confirm(`Er staat al iets op ${longDate(d)}. Vervangen?`)) return false;
+      if (!await change(s => { delete s.checkins[day]; s.checkins[d] = { levels, text }; })) return false;
+      if (H.advice(levels, L.gestation(S.due, d).days).length) scrollTo(0, 0);
+      return true;
+    },
+    remove: old && (() => confirm('Deze dag verwijderen?') && change(s => { delete s.checkins[day]; })),
+  });
+}
+
+const privateBox = props => h('div', { class: 'checks plain' }, h('label', {}, h('input', { type: 'checkbox', name: 'private', checked: S.weightPrivate, ...props }),
+  h('span', {}, 'Gewicht alleen op deze telefoon bewaren', h('small', {}, 'Het gaat dan niet naar je partner. Je krijgt het ook niet terug met de koppelcode, wel met een reservekopie.'))));
+
+function editWeight(date) {
+  const day = date ?? L.localISO();
+  sheet(date ? 'Gewicht wijzigen' : 'Gewicht toevoegen', [
+    field('Datum', h('input', { type: 'date', name: 'date', required: true, value: day, max: L.localISO() })),
+    field('Gewicht in kilo', h('input', { name: 'kg', required: true, inputmode: 'decimal', autocomplete: 'off', value: date ? H.kilo(S.weights[date]) : '' })),
+    S.sync && privateBox(),
+  ], {
+    save: f => {
+      const kg = H.parseWeight(val(f, 'kg')), d = f.elements.date.value;
+      if (!kg) { toast('Vul een gewicht in tussen 30 en 250 kilo, bijvoorbeeld 68,5.'); return false; }
+      return change(s => {
+        if (date) delete s.weights[date];
+        s.weights[d] = kg;
+        if (f.elements.private) s.weightPrivate = f.elements.private.checked;
+      });
+    },
+    remove: date && (() => confirm('Deze meting verwijderen?') && change(s => { delete s.weights[date]; })),
+  });
+}
+
+function svg(tag, props = {}, ...kids) {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [k, v] of Object.entries(props)) el.setAttribute(k, v);
+  el.append(...kids.flat());
+  return el;
+}
+function weightChart(points) {
+  const W = 350, box = { l: 34, r: 340, t: 12, b: 158 };
+  const m = H.chartModel(points, S.due, box);
+  const readout = h('p', { class: 'readout', 'aria-live': 'polite' });
+  const cross = svg('line', { class: 'cross', y1: box.t, y2: box.b });
+  const dots = m.dots.map(d => svg('circle', { cx: d.x, cy: d.y, r: 4 }));
+  const pick = i => {
+    const d = m.dots[i], g = L.gestation(S.due, d.date);
+    readout.replaceChildren(h('strong', {}, `${H.kilo(d.kg)} kg`), h('span', {}, `${longDate(d.date)}${g.days >= 0 ? `, ${g.week}+${g.day}` : ''}`));
+    cross.setAttribute('x1', d.x); cross.setAttribute('x2', d.x);
+    dots.forEach((c, j) => c.setAttribute('r', j === i ? 6 : 4));
+  };
+  const chart = svg('svg', { viewBox: `0 0 ${W} 196`, role: 'img', 'aria-label': `Gewicht per week zwangerschap, ${points.length} metingen. De lijst staat eronder.` },
+    m.kilos.map(k => [svg('line', { class: 'grid', x1: box.l, x2: box.r, y1: k.y, y2: k.y }), svg('text', { x: box.l - 6, y: k.y + 4, 'text-anchor': 'end' }, String(k.v))]).flat(),
+    m.weeks.map(w => svg('text', { x: w.x, y: 175, 'text-anchor': 'middle' }, String(w.w))),
+    svg('text', { x: box.r, y: 193, 'text-anchor': 'end' }, 'weken zwanger'), cross,
+    svg('polyline', { points: m.dots.map(d => `${d.x},${d.y}`).join(' ') }), dots);
+  const near = e => {
+    const r = chart.getBoundingClientRect(), x = ((e.clientX - r.left) / r.width) * W;
+    pick(m.dots.reduce((best, d, i) => (Math.abs(d.x - x) < Math.abs(m.dots[best].x - x) ? i : best), 0));
+  };
+  chart.addEventListener('pointerdown', near);
+  chart.addEventListener('pointermove', near);
+  pick(m.dots.length - 1);
+  return h('div', { class: 'chart' }, readout, chart);
+}
+
+function viewHealth() {
+  const days = sortedDays(S.checkins), today = L.localISO();
+  const recent = days.filter(d => L.gestation(today, d).left <= 1);
+  const tips = [...new Set(recent.flatMap(d => H.advice(S.checkins[d].levels, L.gestation(S.due, d).days)))];
+  const weights = H.weightList(S);
+  const dayItem = d => {
+    const c = S.checkins[d], g = L.gestation(S.due, d);
+    return h('li', {}, h('button', { class: 'line', onclick: () => editCheckin(d) }, h('b', {}, `${longDate(d)}${g.days >= 0 ? `, week ${g.week}` : ''}`),
+      h('span', {}, levelText(c.levels) || 'Geen klachten'), c.text && h('span', { class: 'pre' }, c.text)));
+  };
+  return [
+    h('header', { class: 'top' }, h('h1', {}, 'Klachten en gewicht'), backButton()),
+    tips.length > 0 && h('div', { class: 'advice urgent', role: 'status' }, tips.map(t => h('b', {}, t)), callButton()),
+    h('section', {}, h('div', { class: 'row' }, h('h2', {}, 'Klachten'), h('button', { class: 'primary', onclick: () => editCheckin(S.checkins[today] ? today : undefined) }, S.checkins[today] ? 'Vandaag wijzigen' : 'Vandaag invullen')),
+      days.length ? h('ul', { class: 'lines spaced' }, days.slice(0, 5).map(dayItem)) : h('p', { class: 'soft' }, 'Nog niets ingevuld. Schrijf op waar je last van hebt, dan vergeet je het niet bij je raadpleging.'),
+      days.length > 5 && h('details', {}, h('summary', {}, `Eerder (${days.length - 5})`), h('ul', { class: 'lines' }, days.slice(5).map(dayItem)))),
+    h('section', {}, h('div', { class: 'row' }, h('h2', {}, 'Gewicht'), h('button', { class: 'primary', onclick: () => editWeight() }, 'Toevoegen')),
+      weights.length > 1 ? weightChart(weights)
+        : h('p', { class: 'soft' }, weights.length ? 'Vanaf twee metingen zie je hier een grafiek.' : 'Je hoeft dit niet bij te houden. Vaak word je ook bij de raadpleging gewogen.'),
+      weights.length > 0 && h('details', {}, h('summary', {}, `Alle metingen (${weights.length})`), h('ul', { class: 'names' }, [...weights].reverse().map(p =>
+        h('li', { class: 'row' }, h('span', {}, `${longDate(p.date)}: ${H.kilo(p.kg)} kg`), h('button', { class: 'quiet', 'aria-label': `Meting van ${longDate(p.date)} wijzigen`, onclick: () => editWeight(p.date) }, 'Wijzigen'))))),
+      h('p', { class: 'soft gap' }, 'Hoeveel aankomen bij jou past, hangt af van je gewicht en lengte vóór de zwangerschap. Bespreek het met je gynaecoloog of vroedvrouw. ',
+        h('a', { href: 'https://www.uzleuven.be/nl/gynaecologie-en-verloskunde/verloskunde/zwangerschap/gezond-zwanger-zijn/gewichtstoename', target: '_blank', rel: 'noopener noreferrer' }, 'Meer op uzleuven.be')),
+      S.sync && privateBox({ onchange: e => { const on = e.target.checked; change(s => { s.weightPrivate = on; }); } })),
+    (days.length > 0 || weights.length > 0) && h('section', {}, h('h2', {}, 'Voor je raadpleging'),
+      h('p', {}, `Een overzicht van je klachten van de laatste 4 weken${weights.length ? ' en je gewicht' : ''}.`),
+      h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: () => shareText('Overzicht', H.healthText(S, L.localISO(), longDate)) }, navigator.share ? 'Overzicht delen' : 'Overzicht kopiëren'))),
+    h('section', {}, h('h2', {}, 'Bel direct bij'), h('ul', { class: 'bullets' }, H.ALARM.map(x => h('li', {}, x[0].toUpperCase() + x.slice(1))))),
   ];
 }
 
@@ -579,7 +708,7 @@ function askWipe() {
 
 async function shareBackup() {
   try {
-    const state = { ...S, me: null, sync: null }; // de koppelcode hoort niet in een kopie
+    const state = { ...S, me: null, weightPrivate: false, sync: null }; // de koppelcode hoort niet in een kopie
     const photos = {};
     for (const d of state.diary) if (d.photo) { const p = await db.getPhoto(Y.photoKey(d)); if (p) photos[Y.photoKey(d)] = p; }
     const name = `zwangerschap-${L.localISO()}.json`;
@@ -604,7 +733,7 @@ function pickBackup() {
     if (S.due && !confirm(`Alles op ${S.sync ? 'beide telefoons' : 'deze telefoon'} vervangen door de kopie?`)) return;
     try {
       await inQueue(async () => {
-        const next = { ...copy.state, me: S.me, sync: structuredClone(S.sync) };
+        const next = { ...copy.state, me: S.me, weightPrivate: S.weightPrivate, sync: structuredClone(S.sync) };
         Y.mark(S, next);
         await db.replaceAll(next, copy.photos);
         S = next;
@@ -796,7 +925,7 @@ function render() {
   lastTab = tab;
   nav.hidden = !S.due;
   if (!S.due) { main.replaceChildren(viewStart(), versionLine()); return; }
-  const views = { week: viewWeek, afspraken: viewAppointments, regelen: viewTasks, dagboek: viewDiary, ween: viewContractions, namen: viewNames, plan: viewPlan, koffer: viewBag };
+  const views = { week: viewWeek, afspraken: viewAppointments, regelen: viewTasks, dagboek: viewDiary, ween: viewContractions, namen: viewNames, plan: viewPlan, koffer: viewBag, gezond: viewHealth };
   main.replaceChildren(...[views[tab]()].flat(Infinity).filter(Boolean), versionLine());
   main.querySelectorAll('details').forEach(d => { d.open = opened.includes(d.querySelector('summary').textContent.split(' (')[0]); });
   nav.replaceChildren(...TABS.map(([id, label]) => h('button', { 'aria-current': id === (isTab(tab) ? tab : cameFrom) ? 'page' : null, onclick: () => go(id) }, label)));
