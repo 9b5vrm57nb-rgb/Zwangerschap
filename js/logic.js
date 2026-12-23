@@ -61,6 +61,8 @@ const str = (x, max = 20000) => (typeof x === 'string' ? x.slice(0, max) : '');
 const list = x => (Array.isArray(x) ? x.filter(isObj) : []);
 const isDate = x => /^\d{4}-\d{2}-\d{2}$/.test(x) && !Number.isNaN(dayNumber(x));
 
+const isMinute = x => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(x);
+
 export const emptyState = () => ({
   due: '', phone: '', callRule: '', appointments: [], tasks: [], done: {}, diary: [], contractions: [], running: null, sync: null,
   // me: wie deze telefoon gebruikt (a = zwanger, b = partner); blijft op dit toestel.
@@ -69,6 +71,8 @@ export const emptyState = () => ({
   plan: {}, bag: {}, bagItems: [],
   // Per datum. weightPrivate: gewicht gaat niet naar de andere telefoon; die keuze blijft op dit toestel.
   weights: {}, checkins: {}, weightPrivate: false,
+  // Na de geboorte. baby: { born, name, doctor }; logs: voeding, slaap, luier, temperatuur; growth per datum.
+  baby: null, logs: [], growth: {},
 });
 
 const votes = v => Object.fromEntries(Object.entries(isObj(v) ? v : {}).filter(([, x]) => x === 'ja' || x === 'nee'));
@@ -98,6 +102,17 @@ export function cleanState(s) {
     checkins: Object.fromEntries(Object.entries(isObj(s.checkins) ? s.checkins : {}).filter(([d, c]) => isDate(d) && isObj(c)).map(([d, c]) => [d, {
       levels: Object.fromEntries(Object.entries(isObj(c.levels) ? c.levels : {}).filter(([, l]) => l === 1 || l === 2)), text: str(c.text),
     }])),
+    baby: isObj(s.baby) && isMinute(s.baby.born) ? { born: s.baby.born, name: str(s.baby.name, 60), doctor: str(s.baby.doctor, 40) } : null,
+    logs: list(s.logs).filter(l => ['borst', 'fles', 'slaap', 'luier', 'temp'].includes(l.type) && l.start > 0).map(l => ({
+      id: str(l.id, 60), type: l.type, start: l.start, note: str(l.note, 2000),
+      ...(l.type === 'borst' || l.type === 'slaap' ? { end: l.end >= l.start ? l.end : null } : {}),
+      ...(l.type === 'borst' ? { side: l.side === 'r' ? 'r' : 'l' } : {}),
+      ...(l.type === 'fles' ? { ml: l.ml > 0 ? l.ml : 0 } : {}),
+      ...(l.type === 'luier' ? { kind: ['stoel', 'beide'].includes(l.kind) ? l.kind : 'plas' } : {}),
+      ...(l.type === 'temp' ? { temp: Number(l.temp) || 0 } : {}),
+    })),
+    growth: Object.fromEntries(Object.entries(isObj(s.growth) ? s.growth : {}).filter(([d, m]) => isDate(d) && isObj(m)).map(([d, m]) => [d,
+      Object.fromEntries(['g', 'cm', 'hc'].filter(k => m[k] > 0).map(k => [k, m[k]]))])),
     bagItems: list(s.bagItems).map(i => ({ id: str(i.id, 60), title: str(i.title, 200), group: str(i.group, 20) })),
   };
 }

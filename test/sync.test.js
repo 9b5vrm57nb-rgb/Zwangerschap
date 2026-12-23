@@ -5,6 +5,7 @@ import { emptyState } from '../js/logic.js';
 import * as B from '../js/birth.js';
 import { TASKS } from '../js/data.js';
 import { readFileSync } from 'node:fs';
+import * as K from '../js/baby.js';
 import * as H from '../js/health.js';
 import * as N from '../js/names.js';
 
@@ -100,8 +101,8 @@ test('geboorteplan en koffer lopen gelijk', () => {
   assert.deepEqual(Y.merge(a, rows(c, ['g:pijn'])).next.plan, {});
 });
 test('inhoud is Belgisch', () => {
-  for (const t of TASKS) if (t.url) assert.match(new URL(t.url).hostname, /\.be$/, t.id);
-  for (const f of ['app', 'data', 'birth', 'health']) {
+  for (const t of [...TASKS, ...K.BABY_TASKS, ...K.TIPS]) if (t.url) assert.match(new URL(t.url).hostname, /\.be$/, t.id);
+  for (const f of ['app', 'data', 'birth', 'health', 'baby']) {
     assert.doesNotMatch(readFileSync(new URL(`../js/${f}.js`, import.meta.url), 'utf8'), /verloskundige|nederland|rijksoverheid|rivm|\bpns\b|UWV|wekenprik|wekenecho|vluchtkoffer|ruggenprik|zorgpas/i, f);
   }
 });
@@ -126,12 +127,32 @@ test('advies en invoer', () => {
   assert.match(H.advice({ hoofdpijn: 2 }, 160)[0], /bel nu/);
   assert.equal(H.advice({ hardebuik: 1 }, 258).length, 1);
   assert.equal(H.advice({ hardebuik: 1 }, 259).length, 0);
-  for (const pts of [[['2026-12-01', 65], ['2026-12-01', 65]], [['2026-06-01', 60], ['2027-04-01', 78.4]]]) {
-    const m = H.chartModel(pts.map(([date, kg]) => ({ date, kg })), '2027-04-18', { l: 0, r: 100, t: 0, b: 100 });
-    for (const d of m.dots) assert.ok(d.x >= 0 && d.x <= 100 && d.y >= 0 && d.y <= 100);
-    assert.ok(m.kilos.length >= 3 && m.kilos.length <= 7 && m.weeks.length >= 2);
+  for (const [pts, min] of [[[[100, 65], [100, 65]], 3], [[[40, 60], [250, 78.4]], 3], [[[0, 3.4], [5, 3.2]], 0.8], [[[0, 3.4], [400, 10.1]], 0.8]]) {
+    const m = H.chartModel(pts.map(([x, v]) => ({ x, v })), { l: 0, r: 100, t: 0, b: 100 }, min);
+    for (const d of m.dots) assert.ok(d.x >= -0.01 && d.x <= 100.01 && d.y >= -0.01 && d.y <= 100.01);
+    assert.ok(m.grid.length >= 3 && m.grid.length <= 7 && m.weeks.length >= 2, JSON.stringify(m));
   }
   const s = { ...emptyState(), due: '2027-04-18', weights: { '2026-12-20': 66 }, checkins: { '2026-12-20': { levels: { moe: 2 }, text: 'x' }, '2026-10-01': { levels: { jeuk: 1 }, text: '' } } };
   const t = H.healthText(s, '2026-12-23', d => d);
   assert.match(t, /Moe: 1 dag, waarvan 1 erg/); assert.doesNotMatch(t, /Jeuk/); assert.match(t, /66,0 kg/);
+});
+test('babyfase: optellen, leeftijd en advies', () => {
+  const at = (d, hh, mm = 0) => new Date(2027, 3, d, hh, mm).getTime();
+  const logs = [
+    { id: '1', type: 'borst', side: 'l', start: at(20, 8), end: at(20, 8, 12) }, { id: '2', type: 'borst', side: 'r', start: at(20, 8, 15), end: at(20, 8, 25) },
+    { id: '3', type: 'fles', ml: 60, start: at(20, 11) }, { id: '4', type: 'slaap', start: at(19, 23), end: at(20, 2) }, { id: '5', type: 'slaap', start: at(20, 23), end: null },
+    { id: '6', type: 'luier', kind: 'beide', start: at(20, 9) }, { id: '7', type: 'luier', kind: 'plas', start: at(20, 12) },
+  ];
+  const d = K.daySummary(logs, '2027-04-20', at(21, 1));
+  assert.deepEqual([d.feeds, d.ml, d.sleep / 3600000, d.wet, d.dirty], [2, 60, 3, 2, 1]);
+  const born = '2027-04-18T10:20';
+  assert.deepEqual(['2027-04-18', '2027-04-19', '2027-05-10', '2027-08-17', '2027-08-18'].map(x => K.ageText(born, x)), ['0 dagen', '1 dag', '3 weken', '3 maanden', '4 maanden']);
+  assert.match(K.tempAdvice(38, 10), /ziekenhuis/); assert.match(K.tempAdvice(38.2, 60), /nu naar een arts/); assert.equal(K.tempAdvice(37.5, 10), null);
+  const g = (n, date = '2027-04-22') => K.weightNote({ '2027-04-18': { g: 3500 }, [date]: { g: n } }, born);
+  assert.equal(g(3300).call, false); assert.equal(g(3100).call, true); assert.equal(g(3450, '2027-05-10').call, true); assert.equal(g(3900, '2027-05-10').call, false);
+  const s = phone(1, {});
+  const a = edit(s, x => { x.baby = { born, name: 'Lou', doctor: '' }; x.logs = [{ id: '1', type: 'borst', start: 5, note: '', end: null, side: 'r' }, { id: '2', type: 'temp', start: 6, note: '', temp: 37.2 }]; x.growth['2027-04-18'] = { g: 3500, cm: 50.5 }; }, 100);
+  const b = Y.merge(s, rows(a, ['b', 'l:1', 'l:2', 'm:2027-04-18'])).next;
+  assert.deepEqual([b.baby, b.logs, b.growth], [a.baby, a.logs, a.growth]);
+  assert.equal(Y.canon(Y.flatten(b)), Y.canon(Y.flatten(a)));
 });

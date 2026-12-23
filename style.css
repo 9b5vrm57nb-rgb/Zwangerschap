@@ -74,7 +74,7 @@ input[type=checkbox] { flex: none; width: 1.4rem; height: 1.4rem; margin: .1rem 
 details { margin-top: 1.75rem; }
 summary { padding: .5rem 0; font-size: 1.25rem; font-weight: 700; cursor: pointer; }
 
-.advice { display: grid; gap: .4rem; justify-items: start; padding: 1rem 1.1rem; background: var(--raised); border-radius: .5rem; }
+.advice { display: grid; margin-top: .75rem; gap: .4rem; justify-items: start; padding: 1rem 1.1rem; background: var(--raised); border-radius: .5rem; }
 .advice.urgent { background: var(--red-ground); }
 .advice b { font-size: 1.1875rem; line-height: 1.3; }
 .call { margin-top: .4rem; }
@@ -106,6 +106,18 @@ footer .quiet { font-size: .9375rem; color: var(--soft); }
 .vote button { min-height: 4rem; border: 2px solid var(--tape-ink); border-radius: .5rem; background: none; font-size: 1.375rem; font-weight: 700; touch-action: manipulation; }
 .vote .yes { background: var(--tape-ink); color: var(--tape); }
 .vote button:focus-visible { outline-color: var(--tape-ink); }
+.logs { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; margin: 1.25rem 0 1rem; }
+.log { display: grid; gap: .1rem; align-content: center; min-height: 4.75rem; padding: .5rem .9rem; border: 0; border-radius: .5rem; background: var(--tape); color: var(--tape-ink); text-align: left; touch-action: manipulation; }
+.log b { font-size: 1.1875rem; line-height: 1.2; }
+.log.on { background: var(--ink); color: var(--ground); font-variant-numeric: tabular-nums; }
+.last li { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 1rem; padding: .6rem 0; }
+.last li > span { color: var(--soft); }
+.day { margin-top: .5rem; }
+.day summary { font-size: 1.0625rem; }
+.line b { white-space: pre-wrap; }
+td + td, th + th { padding-left: .6rem; }
+.tip { margin-bottom: .75rem; }
+a.quiet { display: inline-block; }
 .symptoms li { display: flex; justify-content: space-between; align-items: center; gap: .75rem; padding: .35rem 0; border-top: 1px solid var(--rule); }
 .levels { display: flex; gap: .4rem; flex: none; }
 .levels button { min-height: 2.5rem; padding: 0 .7rem; border: 1px solid var(--soft); border-radius: .4rem; background: none; }

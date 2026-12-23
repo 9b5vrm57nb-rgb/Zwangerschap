@@ -44,22 +44,23 @@ export function parseWeight(text) {
 export const kilo = n => n.toLocaleString('nl-BE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 export const weightList = state => Object.keys(state.weights).sort().map(date => ({ date, kg: state.weights[date] }));
 
-// Schaal en punten voor de grafiek; x is het aantal dagen zwanger.
-export function chartModel(points, due, box) {
-  const xs = points.map(p => gestation(due, p.date).days), ys = points.map(p => p.kg);
-  const widen = (lo, hi, min) => { const extra = Math.max(0, min - (hi - lo)) / 2; return [lo - extra, hi + extra]; };
-  const [x0, x1] = widen(Math.min(...xs), Math.max(...xs), 21);
-  const span = widen(Math.min(...ys), Math.max(...ys), 3);
-  const step = [1, 2, 5, 10, 20, 50].find(s => (span[1] - span[0]) / s <= 4) ?? 100;
-  const y0 = Math.floor(span[0] / step) * step, y1 = Math.ceil(span[1] / step) * step;
+// Schaal en punten voor een grafiek. points: { x: dagen, v: waarde }; min: kleinste hoogte van de schaal.
+export function chartModel(points, box, min = 3) {
+  const xs = points.map(p => p.x), ys = points.map(p => p.v);
+  const widen = (lo, hi, least) => { const extra = Math.max(0, least - (hi - lo)) / 2; return [lo - extra, hi + extra]; };
+  let [x0, x1] = widen(Math.min(...xs), Math.max(...xs), 21);
+  if (x0 < 0) { x1 -= x0; x0 = 0; }
+  const span = widen(Math.min(...ys), Math.max(...ys), min);
+  const step = [0.2, 0.5, 1, 2, 5, 10, 20, 50].find(s => (span[1] - span[0]) / s <= 4) ?? 100;
+  const n0 = Math.floor(span[0] / step + 1e-9), n1 = Math.ceil(span[1] / step - 1e-9);
   const x = d => box.l + ((d - x0) / (x1 - x0)) * (box.r - box.l);
-  const y = v => box.b - ((v - y0) / (y1 - y0)) * (box.b - box.t);
-  const wStep = [1, 2, 4, 8].find(s => (x1 - x0) / 7 / s <= 6) ?? 12;
+  const y = v => box.b - ((v / step - n0) / (n1 - n0)) * (box.b - box.t);
+  const wStep = [1, 2, 4, 8, 13, 26].find(s => (x1 - x0) / 7 / s <= 6) ?? 52;
   const weeks = [];
-  for (let w = Math.ceil(x0 / 7 / wStep) * wStep; w * 7 <= x1; w += wStep) if (w >= 0) weeks.push({ w, x: x(w * 7) });
-  const kilos = [];
-  for (let v = y0; v <= y1; v += step) kilos.push({ v, y: y(v) });
-  return { weeks, kilos, dots: points.map((p, i) => ({ ...p, x: x(xs[i]), y: y(p.kg) })) };
+  for (let w = Math.ceil(x0 / 7 / wStep) * wStep; w * 7 <= x1; w += wStep) weeks.push({ w, x: x(w * 7) });
+  const grid = [];
+  for (let n = n0; n <= n1; n++) grid.push({ v: Math.round(n * step * 10) / 10, y: y(n * step) });
+  return { weeks, grid, dots: points.map((p, i) => ({ ...p, x: x(xs[i]), y: y(p.v) })) };
 }
 
 export function healthText(state, today, longDate) {

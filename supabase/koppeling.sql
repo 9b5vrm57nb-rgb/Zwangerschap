@@ -41,8 +41,12 @@ begin
   end if;
   return jsonb_build_object('regels', coalesce((
     select jsonb_agg(jsonb_build_object('k', r.sleutel, 'nr', r.nr, 'd', r.inhoud) order by r.nr)
-    from (select sleutel, nr, inhoud from koppeling.regels
-          where kamer = p_kamer and nr > p_na order by nr limit 10) r), '[]'::jsonb));
+    from (select sleutel, nr, inhoud, row_number() over w as rij, sum(length(inhoud)) over w as totaal
+          from (select sleutel, nr, inhoud from koppeling.regels
+                where kamer = p_kamer and nr > p_na order by nr limit 300) x
+          window w as (order by nr)) r
+    -- Altijd minstens 10 als ze er zijn: de app stopt met ophalen bij minder dan 10.
+    where r.rij <= 10 or r.totaal <= 1000000), '[]'::jsonb));
 end $$;
 
 -- Een regel wordt alleen vervangen als de afzender de laatste stand kende (nr klopt).

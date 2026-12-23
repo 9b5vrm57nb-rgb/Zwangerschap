@@ -25,6 +25,9 @@ export function flatten(s) {
   for (const who of ['a', 'b']) for (const [n, v] of Object.entries(s.votes[who])) r[`n${who}:${n}`] = v;
   for (const [id, a] of Object.entries(s.plan)) r[`g:${id}`] = a;
   for (const [id, x] of Object.entries(s.bag)) r[`k:${id}`] = x;
+  if (s.baby) r.b = s.baby;
+  s.logs.forEach(l => { r[`l:${l.id}`] = l; });
+  for (const [d, m] of Object.entries(s.growth)) r[`m:${d}`] = m;
   if (!s.weightPrivate) for (const [d, kg] of Object.entries(s.weights)) r[`w:${d}`] = kg;
   for (const [d, c] of Object.entries(s.checkins)) r[`y:${d}`] = c;
   s.bagItems.forEach(i => { r[`ke:${i.id}`] = i; });
@@ -36,7 +39,7 @@ function unflatten(r) {
   return cleanState({
     ...r.s, running: r.r, appointments: of('a:'), tasks: of('t:'), contractions: of('c:'), diary: of('d:'),
     done: map('v:'), ownNames: of('e:'), votes: { a: map('na:'), b: map('nb:') },
-    plan: map('g:'), bag: map('k:'), bagItems: of('ke:'), weights: map('w:'), checkins: map('y:'),
+    plan: map('g:'), bag: map('k:'), bagItems: of('ke:'), baby: r.b, logs: of('l:'), growth: map('m:'), weights: map('w:'), checkins: map('y:'),
   });
 }
 
@@ -50,7 +53,7 @@ export function mark(prev, next, now = Date.now()) {
 }
 /* Verhoog KINDS als er een nieuw soort regel bijkomt. Een oudere app heeft die regels wel gezien maar
    weggegooid; na het bijwerken vergeet hij dat en haalt hij alles opnieuw op, zonder iets te wissen. */
-const KINDS = 4;
+const KINDS = 5;
 export function relearn(state) {
   if (!state.sync || state.sync.kinds === KINDS) return state;
   const have = flatten(state), sync = structuredClone(state.sync);
@@ -179,7 +182,8 @@ export async function syncOnce(store) {
     // Nieuwe foto's eerst en weggehaalde foto's laatst, zodat een dagboekregel nooit vooruitloopt.
     const rank = k => (!k.startsWith('p:') ? 1 : flat[k] ? 0 : 2);
     const dirty = Object.keys(s.sync.meta).filter(k => s.sync.meta[k].dirty).sort((a, b) => rank(a) - rank(b));
-    if (!dirty.length) { await commit(next => { next.sync.last = Date.now(); }); return 'ok'; }
+    // Niet bij elke ronde alles opnieuw opslaan als er niets veranderde.
+    if (!dirty.length) { if (Date.now() - s.sync.last > 60000) await commit(next => { next.sync.last = Date.now(); }); return 'ok'; }
 
     let batch = [], size = 0, conflict = false;
     const send = async () => {

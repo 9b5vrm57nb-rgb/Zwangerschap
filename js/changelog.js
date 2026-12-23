@@ -1,5 +1,10 @@
 // Nieuwste versie bovenaan. Het nummer moet gelijk zijn aan VERSION in sw.js.
 export const CHANGELOG = [
+  { version: '1.7', date: '2026-12-23', items: [
+    'De babyfase: na de geboorte schakelt de app over naar voeding, slaap, luiers, temperatuur en groei.',
+    'Tik op De baby is er, vanaf week 35 bij Week en eerder bij Instellingen.',
+    'Regelen toont dan wat er na de geboorte moet gebeuren, zoals de aangifte en de vaccins.',
+  ] },
   { version: '1.6', date: '2026-12-23', items: [
     'Klachten bijhouden per dag, met uitleg wanneer je moet bellen. Je vindt het bij Week, onder Bijhouden.',
     'Gewicht bijhouden met een grafiek. Je kunt kiezen om het alleen op je eigen telefoon te bewaren.',

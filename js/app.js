@@ -5,11 +5,14 @@ import * as Y from './sync.js';
 import * as N from './names.js';
 import * as B from './birth.js';
 import * as H from './health.js';
+import * as K from './baby.js';
 import { CHANGELOG } from './changelog.js';
 
 const main = document.getElementById('main');
 const nav = document.getElementById('nav');
-const TABS = [['week', 'Week'], ['afspraken', 'Afspraken'], ['regelen', 'Regelen'], ['dagboek', 'Dagboek'], ['ween', 'Weeën']];
+const PREGNANT_TABS = [['week', 'Week'], ['afspraken', 'Afspraken'], ['regelen', 'Regelen'], ['dagboek', 'Dagboek'], ['ween', 'Weeën']];
+const BABY_TABS = [['baby', 'Vandaag'], ['groei', 'Groei'], ['afspraken', 'Afspraken'], ['regelen', 'Regelen'], ['dagboek', 'Dagboek']];
+const tabs = () => (S.baby ? BABY_TABS : PREGNANT_TABS);
 let S = L.emptyState();
 let tab = 'week';
 let shownWeek = null;
@@ -36,6 +39,7 @@ const longDate = iso => fmt(iso, { day: 'numeric', month: 'long', year: 'numeric
 const when = iso => `${fmt(iso, { weekday: 'long', day: 'numeric', month: 'long' })} om ${iso.slice(11, 16)}`;
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const now = () => L.gestation(S.due, L.localISO());
+const isBorn = date => S.baby && K.ageDays(S.baby.born, date) >= 0;
 const byTime = (a, b) => (a.when < b.when ? -1 : 1);
 
 let toastTimer;
@@ -173,6 +177,8 @@ function viewWeek() {
         h('li', {}, h('button', { class: 'line', onclick: () => go('regelen') },
           h('b', {}, todo.length ? `${plural(todo.length, 'ding', 'dingen')} te regelen` : 'Alles van nu is geregeld'),
           todo.length > 0 && h('span', {}, `Bijvoorbeeld: ${todo[0].title.replace(/^./, c => c.toLowerCase())}`))))),
+    g.days >= 245 && h('section', {}, h('h2', {}, 'Is je baby geboren?'), h('p', {}, 'Dan schakelt de app over naar voeding, slaap en groei.'),
+      h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: editBaby }, 'De baby is er'))),
     h('section', {}, h('h2', {}, 'Bijhouden'), h('ul', { class: 'lines' }, pageLine('gezond', 'Klachten en gewicht', healthSummary()))),
     h('section', {}, h('h2', {}, 'Samen voorbereiden'), h('ul', { class: 'lines' },
       pageLine('namen', 'Babynamen', namesSummary()), pageLine('plan', 'Geboorteplan', planSummary()), pageLine('koffer', 'Ziekenhuiskoffer', bagSummary()))),
@@ -208,7 +214,7 @@ function appointmentItem(a) {
   const g = L.gestation(S.due, a.when.slice(0, 10));
   return h('li', { class: 'item' },
     h('div', { class: 'row' }, h('h3', {}, a.title), h('button', { class: 'quiet', 'aria-label': `${a.title} wijzigen`, onclick: () => editAppointment(a) }, 'Wijzigen')),
-    h('p', {}, when(a.when), g.days >= 0 && `, ${g.week}+${g.day}`, a.place && [h('br'), a.place]),
+    h('p', {}, when(a.when), isBorn(a.when.slice(0, 10)) ? `, ${K.ageText(S.baby.born, a.when.slice(0, 10))} oud` : g.days >= 0 && `, ${g.week}+${g.day}`, a.place && [h('br'), a.place]),
     a.questions.length > 0 && h('div', { class: 'checks' }, a.questions.map((q, i) => h('label', {},
       h('input', { type: 'checkbox', checked: q.done, onchange: e => {
         const on = e.target.checked;
@@ -238,7 +244,7 @@ function taskItem(t, own) {
       const on = e.target.checked;
       change(s => { if (on) s.done[t.id] = true; else delete s.done[t.id]; });
     } }), h('span', {}, h('b', {}, t.title),
-      !own && h('small', {}, t.to == null ? `Vanaf week ${t.from}` : `Week ${t.from} tot en met ${t.to}`))),
+      !own && h('small', {}, t.when ?? (t.to == null ? `Vanaf week ${t.from}` : `Week ${t.from} tot en met ${t.to}`)))),
     t.text && h('p', {}, t.text, t.url && [' ', h('a', { href: t.url, target: '_blank', rel: 'noopener noreferrer' }, `Meer op ${new URL(t.url).hostname.replace('www.', '')}`)]),
     !own && t.page && h('button', { class: 'quiet', onclick: () => go(t.page) }, t.pageText),
     own && h('button', { class: 'quiet red', 'aria-label': `${t.title} verwijderen`, onclick: () => confirm('Deze taak verwijderen?') && change(s => {
@@ -247,12 +253,13 @@ function taskItem(t, own) {
 }
 
 function viewTasks() {
-  const { week } = now();
-  const open = TASKS.filter(t => !S.done[t.id]);
+  const week = S.baby ? Math.floor(K.ageDays(S.baby.born, L.localISO()) / 7) : now().week;
+  const list = S.baby ? K.BABY_TASKS : TASKS;
+  const open = list.filter(t => !S.done[t.id]);
   const phase = p => open.filter(t => L.taskPhase(t, week) === p);
   const over = phase('over'), current = phase('nu'), later = phase('later');
   const own = S.tasks.filter(t => !S.done[t.id]);
-  const done = [...TASKS.filter(t => S.done[t.id]).map(t => [t, false]), ...S.tasks.filter(t => S.done[t.id]).map(t => [t, true])];
+  const done = [...list.filter(t => S.done[t.id]).map(t => [t, false]), ...S.tasks.filter(t => S.done[t.id]).map(t => [t, true])];
   const add = () => sheet('Eigen taak', [field('Wat moet er gebeuren?', h('input', { name: 'title', required: true, maxlength: 200 }))], {
     save: f => (val(f, 'title') ? change(s => { s.tasks.push({ id: `eigen-${newId()}`, title: val(f, 'title') }); }) : false),
   });
@@ -322,10 +329,10 @@ function viewDiary() {
       const img = d.photo && h('img', { class: 'photo', alt: `Foto van ${longDate(d.date)}` });
       if (img) db.getPhoto(Y.photoKey(d)).then(p => { if (p) img.src = p; }).catch(() => {});
       return h('li', { class: 'item' },
-        h('div', { class: 'row' }, h('h3', {}, longDate(d.date), g.days >= 0 && g.week <= 42 && h('span', { class: 'wk' }, `week ${g.week}`)),
+        h('div', { class: 'row' }, h('h3', {}, longDate(d.date), isBorn(d.date) ? h('span', { class: 'wk' }, `${K.ageText(S.baby.born, d.date)} oud`) : g.days >= 0 && g.week <= 42 && h('span', { class: 'wk' }, `week ${g.week}`)),
           h('button', { class: 'quiet', 'aria-label': `${longDate(d.date)} wijzigen`, onclick: () => editDiary(d) }, 'Wijzigen')),
         img, d.text && h('p', { class: 'pre' }, d.text));
-    })) : h('p', { class: 'empty' }, 'Bewaar hier wat jullie niet willen vergeten. Maak bijvoorbeeld elke vier weken een buikfoto op dezelfde plek.'),
+    })) : h('p', { class: 'empty' }, 'Bewaar hier wat jullie niet willen vergeten. Maak bijvoorbeeld elke vier weken een foto op dezelfde plek.'),
   ];
 }
 
@@ -553,22 +560,23 @@ function svg(tag, props = {}, ...kids) {
   el.append(...kids.flat());
   return el;
 }
-function weightChart(points) {
-  const W = 350, box = { l: 34, r: 340, t: 12, b: 158 };
-  const m = H.chartModel(points, S.due, box);
+// points: { x: dagen, v: waarde, sub: tekst bij het punt }
+function lineChart(points, { show, axis, label, min }) {
+  const W = 350, box = { l: 38, r: 340, t: 12, b: 158 };
+  const m = H.chartModel(points, box, min);
   const readout = h('p', { class: 'readout', 'aria-live': 'polite' });
   const cross = svg('line', { class: 'cross', y1: box.t, y2: box.b });
   const dots = m.dots.map(d => svg('circle', { cx: d.x, cy: d.y, r: 4 }));
   const pick = i => {
-    const d = m.dots[i], g = L.gestation(S.due, d.date);
-    readout.replaceChildren(h('strong', {}, `${H.kilo(d.kg)} kg`), h('span', {}, `${longDate(d.date)}${g.days >= 0 ? `, ${g.week}+${g.day}` : ''}`));
+    const d = m.dots[i];
+    readout.replaceChildren(h('strong', {}, show(d.v)), h('span', {}, d.sub));
     cross.setAttribute('x1', d.x); cross.setAttribute('x2', d.x);
     dots.forEach((c, j) => c.setAttribute('r', j === i ? 6 : 4));
   };
-  const chart = svg('svg', { viewBox: `0 0 ${W} 196`, role: 'img', 'aria-label': `Gewicht per week zwangerschap, ${points.length} metingen. De lijst staat eronder.` },
-    m.kilos.map(k => [svg('line', { class: 'grid', x1: box.l, x2: box.r, y1: k.y, y2: k.y }), svg('text', { x: box.l - 6, y: k.y + 4, 'text-anchor': 'end' }, String(k.v))]).flat(),
+  const chart = svg('svg', { viewBox: `0 0 ${W} 196`, role: 'img', 'aria-label': `${label}, ${points.length} metingen. De lijst staat eronder.` },
+    m.grid.map(k => [svg('line', { class: 'grid', x1: box.l, x2: box.r, y1: k.y, y2: k.y }), svg('text', { x: box.l - 6, y: k.y + 4, 'text-anchor': 'end' }, k.v.toLocaleString('nl-BE'))]).flat(),
     m.weeks.map(w => svg('text', { x: w.x, y: 175, 'text-anchor': 'middle' }, String(w.w))),
-    svg('text', { x: box.r, y: 193, 'text-anchor': 'end' }, 'weken zwanger'), cross,
+    svg('text', { x: box.r, y: 193, 'text-anchor': 'end' }, axis), cross,
     svg('polyline', { points: m.dots.map(d => `${d.x},${d.y}`).join(' ') }), dots);
   const near = e => {
     const r = chart.getBoundingClientRect(), x = ((e.clientX - r.left) / r.width) * W;
@@ -579,6 +587,10 @@ function weightChart(points) {
   pick(m.dots.length - 1);
   return h('div', { class: 'chart' }, readout, chart);
 }
+const weightChart = list => lineChart(list.map(p => {
+  const g = L.gestation(S.due, p.date);
+  return { x: g.days, v: p.kg, sub: `${longDate(p.date)}${g.days >= 0 ? `, ${g.week}+${g.day}` : ''}` };
+}), { show: v => `${H.kilo(v)} kg`, axis: 'weken zwanger', label: 'Gewicht per week zwangerschap' });
 
 function viewHealth() {
   const days = sortedDays(S.checkins), today = L.localISO();
@@ -608,6 +620,192 @@ function viewHealth() {
       h('p', {}, `Een overzicht van je klachten van de laatste 4 weken${weights.length ? ' en je gewicht' : ''}.`),
       h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: () => shareText('Overzicht', H.healthText(S, L.localISO(), longDate)) }, navigator.share ? 'Overzicht delen' : 'Overzicht kopiëren'))),
     h('section', {}, h('h2', {}, 'Bel direct bij'), h('ul', { class: 'bullets' }, H.ALARM.map(x => h('li', {}, x[0].toUpperCase() + x.slice(1))))),
+  ];
+}
+
+/* ---------- baby ---------- */
+
+const parseNum = (text, lo, hi) => { const t = text.trim().replace(',', '.'); const n = Number(t); return /^\d+(\.\d+)?$/.test(t) && n >= lo && n <= hi ? n : null; };
+const GROWTH = {
+  g: { title: 'Gewicht', label: 'Gewicht in gram', lo: 300, hi: 30000, show: v => `${Math.round(v).toLocaleString('nl-BE')} g`, chart: v => v / 1000, chartShow: v => `${v.toLocaleString('nl-BE', { minimumFractionDigits: 2, maximumFractionDigits: 3 })} kg`, min: 0.8 },
+  cm: { title: 'Lengte', label: 'Lengte in centimeter', lo: 20, hi: 130, show: v => `${v.toLocaleString('nl-BE')} cm`, min: 4 },
+  hc: { title: 'Hoofdomtrek', label: 'Hoofdomtrek in centimeter', lo: 15, hi: 60, show: v => `${v.toLocaleString('nl-BE')} cm`, min: 2 },
+};
+const growthFields = (m = {}) => Object.entries(GROWTH).map(([k, x]) => field(x.label, h('input', { name: k, inputmode: 'decimal', autocomplete: 'off', value: m[k] ? String(m[k]).replace('.', ',') : '' })));
+// Geeft null als iets niet klopt; lege velden mogen.
+function readGrowth(f) {
+  const m = {};
+  for (const [k, x] of Object.entries(GROWTH)) {
+    if (!val(f, k)) continue;
+    m[k] = parseNum(val(f, k), x.lo, x.hi);
+    if (!m[k]) { toast(`${x.label}: vul een getal in tussen ${x.lo} en ${x.hi}.`); return null; }
+  }
+  return m;
+}
+
+function editBaby() {
+  const b = S.baby, day = b?.born.slice(0, 10);
+  sheet(b ? 'Gegevens van de baby' : 'Proficiat! Wanneer is de baby geboren?', [
+    field('Geboren op', h('input', { name: 'born', type: 'datetime-local', required: true, value: b?.born ?? L.localMinute() })),
+    field('Naam', h('input', { name: 'name', value: b?.name ?? '', maxlength: 60, autocapitalize: 'words' }), 'Mag je ook later invullen'),
+    growthFields(day && S.growth[day]),
+    field('Telefoon huisarts of kinderarts', h('input', { name: 'doctor', type: 'tel', value: b?.doctor ?? '', maxlength: 40 })),
+  ], {
+    save: async f => {
+      const born = f.elements.born.value.slice(0, 16), d = born.slice(0, 10), g = L.gestation(S.due, d).days;
+      if (born > L.localMinute() || g < 140 || g > 315) { toast('Deze geboortedatum klopt niet met de uitgerekende datum. Controleer de datum.'); return false; }
+      const m = readGrowth(f);
+      if (!m) return false;
+      const ok = await change(s => {
+        s.baby = { born, name: val(f, 'name'), doctor: val(f, 'doctor') };
+        s.running = null;
+        if (day && day !== d) delete s.growth[day];
+        if (Object.keys(m).length) s.growth[d] = m; else delete s.growth[d];
+      });
+      if (ok && !b) go('baby');
+      return ok;
+    },
+  });
+}
+
+const openLog = (type, side) => S.logs.find(l => l.type === type && l.end === null && (!side || l.side === side));
+const babyCall = () => {
+  const tel = S.baby.doctor.replace(/[^\d+]/g, '');
+  return h('div', { class: 'actions' }, tel ? h('a', { class: 'primary', href: `tel:${tel}` }, 'Bel de arts') : h('button', { class: 'quiet', onclick: editBaby }, 'Nummer van je arts invullen'), h('a', { class: 'quiet', href: 'tel:112' }, 'Bel 112'));
+};
+
+function toggleTimer(type, side) {
+  const t = Date.now(), running = openLog(type, side);
+  return change(s => {
+    if (running) { const l = s.logs.find(x => x.id === running.id); l.end = Math.max(t, l.start); return; }
+    // Een andere kant of een voeding na het slapen: sluit de lopende timer af.
+    s.logs.forEach(l => { if (l.end === null) l.end = Math.max(t, l.start); });
+    s.logs.push({ id: newId(), type, start: t, end: null, note: '', ...(side ? { side } : {}) });
+  });
+}
+
+function editLog(type, log) {
+  const l = log ?? { type, start: Date.now(), note: '' };
+  const timed = type === 'borst' || type === 'slaap';
+  const at = ms => (ms ? L.localMinute(new Date(ms)) : '');
+  sheet(log ? `${K.TYPES[type]} wijzigen` : K.TYPES[type], [
+    type === 'fles' && field('Hoeveel milliliter?', h('input', { name: 'ml', inputmode: 'numeric', required: true, autocomplete: 'off', value: l.ml ?? '' })),
+    type === 'temp' && field('Temperatuur in graden', h('input', { name: 'temp', inputmode: 'decimal', required: true, autocomplete: 'off', value: l.temp ? String(l.temp).replace('.', ',') : '' })),
+    type === 'luier' && field('Wat zat erin?', h('select', { name: 'kind' }, Object.entries(K.DIAPERS).map(([k, t]) => h('option', { value: k, selected: l.kind === k }, t)))),
+    type === 'borst' && field('Kant', h('select', { name: 'side' }, Object.entries(K.SIDES).map(([k, t]) => h('option', { value: k, selected: l.side === k }, t[0].toUpperCase() + t.slice(1))))),
+    field(timed ? 'Begin' : 'Tijd', h('input', { name: 'start', type: 'datetime-local', required: true, value: at(l.start) })),
+    timed && field('Einde', h('input', { name: 'end', type: 'datetime-local', value: at(l.end) }), 'Leeg laten als het nog bezig is'),
+    field('Notitie', h('input', { name: 'note', value: l.note, maxlength: 500 })),
+  ], {
+    save: async f => {
+      const time = (name, old) => { const v = f.elements[name].value.slice(0, 16); return !v ? null : old && v === at(old) ? old : new Date(v).getTime(); };
+      const item = { id: l.id ?? newId(), type, start: time('start', l.start), note: val(f, 'note') };
+      if (item.start > Date.now()) { toast('Dit tijdstip is nog niet geweest.'); return false; }
+      if (timed) {
+        item.end = time('end', l.end);
+        if (item.end !== null && (item.end < item.start || item.end > Date.now() + 60000 || item.end - item.start > 86400000)) { toast('Het einde klopt niet met het begin.'); return false; }
+        if (item.end === null && S.logs.some(x => x.end === null && x.id !== item.id)) { toast('Er loopt al een timer. Vul een einde in of stop die eerst.'); return false; }
+      }
+      if (type === 'borst') item.side = f.elements.side.value;
+      if (type === 'luier') item.kind = f.elements.kind.value;
+      if (type === 'fles' && !(item.ml = parseNum(val(f, 'ml'), 1, 500))) { toast('Vul een hoeveelheid in tussen 1 en 500 milliliter.'); return false; }
+      if (type === 'temp' && !(item.temp = parseNum(val(f, 'temp'), 30, 43))) { toast('Vul een temperatuur in tussen 30 en 43 graden, bijvoorbeeld 37,2.'); return false; }
+      if (!await change(s => { s.logs = [...s.logs.filter(x => x.id !== item.id), item]; })) return false;
+      if (type === 'temp') scrollTo(0, 0);
+      return true;
+    },
+    remove: log && (() => confirm('Dit verwijderen?') && change(s => { s.logs = s.logs.filter(x => x.id !== log.id); })),
+  });
+}
+
+function logText(l) {
+  if (l.type === 'fles') return `Fles, ${l.ml} ml`;
+  if (l.type === 'luier') return `Luier: ${K.DIAPERS[l.kind].toLowerCase()}`;
+  if (l.type === 'temp') return `Temperatuur: ${l.temp.toLocaleString('nl-BE')} °C`;
+  return `${l.type === 'borst' ? `Borst ${K.SIDES[l.side]}` : 'Slaap'}, ${l.end === null ? 'bezig' : K.span(l.end - l.start)}`;
+}
+
+function viewBaby() {
+  const today = L.localISO(), t = Date.now(), { born, name } = S.baby;
+  const days = K.ageDays(born, today);
+  const sorted = [...S.logs].sort((a, b) => b.start - a.start);
+  const temp = sorted.find(l => l.type === 'temp');
+  const fever = temp && t - temp.start < 86400000 && K.tempAdvice(temp.temp, days);
+  const timer = (type, side, label) => {
+    const run = openLog(type, side);
+    return h('button', { class: run ? 'log on' : 'log', onclick: () => toggleTimer(type, side) }, h('b', {}, label), run ? h('span', {}, 'Stop ', h('span', { 'data-since': run.start }, L.clock(t - run.start))) : h('span', {}, 'Start'));
+  };
+  const quick = (type, label) => h('button', { class: 'log', onclick: () => editLog(type) }, h('b', {}, label), h('span', {}, 'Noteren'));
+  const ago = (ms, before, after = '') => h('span', {}, before, h('span', { 'data-ago': ms }, K.span(t - ms)), ' geleden', after);
+  const feed = K.feedings(S.logs).at(-1);
+  const lastFeed = feed?.logs.at(-1), lastSleep = sorted.find(l => l.type === 'slaap'), lastDiaper = sorted.find(l => l.type === 'luier');
+  const d = K.daySummary(S.logs, today, t);
+  const week = Array.from({ length: 7 }, (_, i) => L.addDays(today, -i)).map(iso => ({ iso, ...K.daySummary(S.logs, iso, t) })).filter(x => x.any);
+  const item = l => h('li', {}, h('button', { class: 'line', onclick: () => editLog(l.type, l) }, h('b', {}, `${L.localMinute(new Date(l.start)).slice(11)}  ${logText(l)}`), l.note && h('span', {}, l.note)));
+  const byDay = Map.groupBy ? Map.groupBy(sorted, K.logDay) : sorted.reduce((m, l) => m.set(K.logDay(l), [...(m.get(K.logDay(l)) ?? []), l]), new Map());
+  const earlier = [...byDay].filter(([iso]) => iso !== today).slice(0, 7);
+  return [
+    h('header', { class: 'top' }, h('h1', {}, name || 'Jullie baby'), h('button', { class: 'quiet', onclick: openSettings }, 'Instellingen')),
+    h('p', {}, days === 0 ? 'Vandaag geboren' : `${K.ageText(born, today)} oud`),
+    fever && h('div', { class: 'advice urgent', role: 'status' }, h('b', {}, fever), h('span', {}, `Gemeten: ${temp.temp.toLocaleString('nl-BE')} °C om ${L.localMinute(new Date(temp.start)).slice(11)}. Geef een baby jonger dan 3 maanden nooit medicatie zonder een arts.`), babyCall()),
+    h('div', { class: 'logs' }, timer('borst', 'l', 'Borst links'), timer('borst', 'r', 'Borst rechts'), quick('fles', 'Fles'), timer('slaap', null, 'Slaap'), quick('luier', 'Luier'), quick('temp', 'Temperatuur')),
+    h('ul', { class: 'lines last' },
+      h('li', {}, h('b', {}, 'Laatste voeding'), feed ? ago(feed.start, '', lastFeed.type === 'borst' ? `, laatst ${K.SIDES[lastFeed.side]}` : `, ${lastFeed.ml} ml`) : h('span', {}, 'Nog niets genoteerd')),
+      h('li', {}, h('b', {}, 'Slaap'), !lastSleep ? h('span', {}, 'Nog niets genoteerd') : lastSleep.end === null ? h('span', {}, 'Slaapt al ', h('span', { 'data-ago': lastSleep.start }, K.span(t - lastSleep.start))) : ago(lastSleep.end, 'Wakker geworden: ')),
+      h('li', {}, h('b', {}, 'Laatste luier'), lastDiaper ? ago(lastDiaper.start, '', `, ${K.DIAPERS[lastDiaper.kind].toLowerCase()}`) : h('span', {}, 'Nog niets genoteerd'))),
+    h('section', {}, h('h2', {}, 'Vandaag'),
+      h('p', {}, `${plural(d.feeds, 'voeding', 'voedingen')}${d.ml ? `, ${d.ml} ml uit de fles` : ''}. ${K.span(d.sleep)} geslapen. ${plural(d.wet, 'plasluier', 'plasluiers')} en ${d.dirty} met stoelgang.`),
+      h('ul', { class: 'lines spaced' }, (byDay.get(today) ?? []).map(item))),
+    week.length > 1 && h('section', {}, h('h2', {}, 'Laatste dagen'), h('div', { class: 'scroll' }, h('table', {},
+      h('thead', {}, h('tr', {}, ['Dag', 'Voeding', 'Fles', 'Slaap', 'Plas', 'Stoel'].map(x => h('th', {}, x)))),
+      h('tbody', {}, week.map(x => h('tr', {}, [fmt(x.iso, { weekday: 'short', day: 'numeric' }), x.feeds, x.ml ? `${x.ml} ml` : '', K.span(x.sleep), x.wet, x.dirty].map(c => h('td', {}, String(c))))))))),
+    earlier.length > 0 && earlier.map(([iso, list]) => h('details', { class: 'day' }, h('summary', {}, `${fmt(iso, { weekday: 'long', day: 'numeric', month: 'long' })} (${list.length})`), h('ul', { class: 'lines' }, list.map(item)))),
+    h('section', {}, h('h2', {}, 'Bel direct een arts bij'), h('ul', { class: 'bullets' }, K.ALARM.map(x => h('li', {}, x[0].toUpperCase() + x.slice(1)))), babyCall()),
+    h('section', {}, h('h2', {}, 'En voor wie bevallen is'), h('p', {}, 'Bel je vroedvrouw, gynaecoloog of het ziekenhuis bij:'), h('ul', { class: 'bullets' }, K.ALARM_PARENT.map(x => h('li', {}, x[0].toUpperCase() + x.slice(1)))),
+      h('div', { class: 'gap' }, 'Voel je je somber, angstig of kun je ook niet slapen als de baby slaapt? Praat erover met je huisarts of vroedvrouw, ook als partner. Denk je aan zelfdoding, bel dan gratis ', h('a', { href: 'tel:1813' }, '1813'), ', dag en nacht.')),
+    h('section', {}, h('h2', {}, 'Goed om te weten'), K.TIPS.map(x => [h('h3', {}, x.title), h('p', { class: 'tip' }, x.text, ' ', h('a', { href: x.url, target: '_blank', rel: 'noopener noreferrer' }, `Meer op ${new URL(x.url).hostname.replace('www.', '')}`))])),
+  ];
+}
+
+function editGrowth(date) {
+  const day = date ?? L.localISO();
+  sheet(date ? 'Meting wijzigen' : 'Nieuwe meting', [
+    field('Datum', h('input', { type: 'date', name: 'date', required: true, value: day, min: S.baby.born.slice(0, 10), max: L.localISO() })),
+    growthFields(S.growth[day]),
+  ], {
+    save: f => {
+      const m = readGrowth(f), d = f.elements.date.value;
+      if (!m) return false;
+      if (!Object.keys(m).length) { toast('Vul minstens één meting in.'); return false; }
+      return change(s => {
+        if (date && date !== d) delete s.growth[date];
+        s.growth[d] = d === day ? m : { ...s.growth[d], ...m };
+      });
+    },
+    remove: date && (() => confirm('Deze meting verwijderen?') && change(s => { delete s.growth[date]; })),
+  });
+}
+
+function viewGrowth() {
+  const { born } = S.baby, dates = Object.keys(S.growth).sort();
+  const note = K.weightNote(S.growth, born);
+  return [
+    h('header', { class: 'top' }, h('h1', {}, 'Groei'), h('button', { class: 'primary', onclick: () => editGrowth() }, 'Meten')),
+    !dates.length && h('p', { class: 'empty' }, 'Nog geen metingen. Neem ze over uit het kindboekje, na een bezoek aan Kind en Gezin of je arts.'),
+    note?.call && h('div', { class: 'advice urgent', role: 'status' }, h('b', {}, `Gewicht: ${note.text} Bel vandaag nog je vroedvrouw of arts.`),
+      h('span', {}, 'Een baby mag de eerste dagen tot 10% afvallen en hoort na ongeveer 2 weken terug op het geboortegewicht te zijn.')),
+    Object.entries(GROWTH).map(([k, x]) => {
+      const list = dates.filter(d => S.growth[d][k]);
+      if (!list.length) return null;
+      return h('section', {}, h('h2', {}, x.title),
+        list.length > 1 ? lineChart(list.map(d => ({ x: Math.max(0, K.ageDays(born, d)), v: (x.chart ?? (v => v))(S.growth[d][k]), sub: `${longDate(d)}, ${K.ageText(born, d)}` })), { show: x.chartShow ?? x.show, axis: 'weken oud', label: x.title, min: x.min })
+          : h('p', { class: 'readout' }, h('strong', {}, x.show(S.growth[list[0]][k])), h('span', {}, longDate(list[0]))),
+        k === 'g' && note && !note.call && h('p', { class: 'soft' }, note.text));
+    }),
+    dates.length > 0 && h('details', {}, h('summary', {}, `Alle metingen (${dates.length})`), h('ul', { class: 'lines' }, [...dates].reverse().map(d => h('li', {}, h('button', { class: 'line', onclick: () => editGrowth(d) },
+      h('b', {}, `${longDate(d)}, ${K.ageText(born, d)}`), h('span', {}, Object.entries(GROWTH).filter(([k]) => S.growth[d][k]).map(([k, x]) => `${x.title.toLowerCase()} ${x.show(S.growth[d][k])}`).join(', '))))))),
+    h('p', { class: 'fine' }, 'De app vergelijkt je baby niet met andere baby’s. Kind en Gezin of je arts zet de metingen op een groeicurve en bespreekt die met jullie. ',
+      h('a', { href: 'https://www.kindengezin.be/nl/thema/ontwikkeling-en-gedrag/groei/groei-en-groeicurves', target: '_blank', rel: 'noopener noreferrer' }, 'Meer op kindengezin.be')),
   ];
 }
 
@@ -666,12 +864,13 @@ function viewContractions() {
 /* ---------- instellingen en kopie ---------- */
 
 function openSettings() {
-  const dlg = sheet('Instellingen', [
+  const dlg = sheet('Instellingen', S.baby ? [field('Telefoon vroedvrouw of materniteit', h('input', { name: 'phone', type: 'tel', value: S.phone, maxlength: 40 }))] : [
     dueFields(S.due),
     field('Telefoon verloskwartier', h('input', { name: 'phone', type: 'tel', value: S.phone, maxlength: 40 }), 'Of het nummer van je vroedvrouw. Kies een nummer dat ook ’s nachts werkt.'),
     field('Wanneer moeten jullie bellen?', h('textarea', { name: 'callRule', rows: 3, value: S.callRule }), 'De afspraak met je gynaecoloog of vroedvrouw. Dit staat bij de weeëntimer.'),
   ], {
     save: f => {
+      if (S.baby) return change(s => { s.phone = val(f, 'phone'); });
       const same = f.elements.kind.value === 'due' && f.elements.date.value === S.due;
       const due = same ? S.due : readDue(f);
       if (!due) return false;
@@ -679,6 +878,12 @@ function openSettings() {
     },
   });
   dlg.append(
+    S.baby ? h('section', {}, h('h2', {}, 'Baby'), h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: () => { dlg.close(); editBaby(); } }, 'Gegevens wijzigen'),
+      h('button', { class: 'quiet', onclick: async () => {
+        if (confirm('Terug naar de zwangerschap? Voeding, slaap en groei blijven bewaard.') && await change(s => { s.baby = null; })) dlg.close();
+      } }, 'Terug naar zwangerschap')))
+      : now().days >= 154 && h('section', {}, h('h2', {}, 'Is je baby geboren?'), h('p', {}, 'Dan schakelt de app over naar voeding, slaap en groei. De gegevens van de zwangerschap blijven bewaard.'),
+        h('button', { class: 'primary', onclick: () => { dlg.close(); editBaby(); } }, 'De baby is er')),
     linkSection(dlg),
     h('section', {}, h('h2', {}, 'Reservekopie'),
       h('p', {}, `Een bestand met alles, ook foto’s. Het is niet versleuteld, dus bewaar het op een veilige plek. Openen vervangt alles op ${S.sync ? 'beide telefoons' : 'deze telefoon'}.`),
@@ -915,7 +1120,7 @@ async function watchUpdates() {
 /* ---------- tekenen ---------- */
 
 // Pagina's die je vanaf een tabblad opent; Terug gaat naar dat tabblad.
-const isTab = t => TABS.some(([id]) => id === t);
+const isTab = t => tabs().some(([id]) => id === t);
 let cameFrom = 'week';
 function go(t) { if (isTab(tab) && !isTab(t)) cameFrom = tab; tab = t; shownWeek = null; render(); scrollTo(0, 0); }
 
@@ -925,10 +1130,14 @@ function render() {
   lastTab = tab;
   nav.hidden = !S.due;
   if (!S.due) { main.replaceChildren(viewStart(), versionLine()); return; }
-  const views = { week: viewWeek, afspraken: viewAppointments, regelen: viewTasks, dagboek: viewDiary, ween: viewContractions, namen: viewNames, plan: viewPlan, koffer: viewBag, gezond: viewHealth };
+  // Na de geboorte vervallen Week en Weeën, ook als de andere telefoon dat net heeft ingesteld.
+  const other = S.baby ? { week: 'baby', ween: 'baby' } : { baby: 'week', groei: 'week' };
+  tab = other[tab] ?? tab;
+  cameFrom = other[cameFrom] ?? cameFrom;
+  const views = { baby: viewBaby, groei: viewGrowth, week: viewWeek, afspraken: viewAppointments, regelen: viewTasks, dagboek: viewDiary, ween: viewContractions, namen: viewNames, plan: viewPlan, koffer: viewBag, gezond: viewHealth };
   main.replaceChildren(...[views[tab]()].flat(Infinity).filter(Boolean), versionLine());
   main.querySelectorAll('details').forEach(d => { d.open = opened.includes(d.querySelector('summary').textContent.split(' (')[0]); });
-  nav.replaceChildren(...TABS.map(([id, label]) => h('button', { 'aria-current': id === (isTab(tab) ? tab : cameFrom) ? 'page' : null, onclick: () => go(id) }, label)));
+  nav.replaceChildren(...tabs().map(([id, label]) => h('button', { 'aria-current': id === (isTab(tab) ? tab : cameFrom) ? 'page' : null, onclick: () => go(id) }, label)));
   const strip = main.querySelector('.tape');
   if (strip) {
     const m = strip.querySelector('[aria-pressed="true"]');
@@ -939,11 +1148,13 @@ function render() {
 setInterval(() => {
   const tick = document.getElementById('tick');
   if (S.running && tick) tick.textContent = L.clock(Date.now() - S.running);
+  document.querySelectorAll('[data-since]').forEach(x => { x.textContent = L.clock(Date.now() - x.dataset.since); });
+  document.querySelectorAll('[data-ago]').forEach(x => { x.textContent = K.span(Date.now() - x.dataset.ago); });
 }, 500);
 // Een nieuwe dag, of een timer die lang op de achtergrond stond.
 document.addEventListener('visibilitychange', () => {
   if (document.hidden || document.querySelector('dialog')) return;
-  if (L.localISO() !== shownDate || tab === 'ween') { shownDate = L.localISO(); render(); }
+  if (L.localISO() !== shownDate || tab === 'ween' || tab === 'baby') { shownDate = L.localISO(); render(); }
 });
 
 try {

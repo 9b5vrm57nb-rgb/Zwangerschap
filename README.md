@@ -10,6 +10,7 @@ Een zwangerschapsapp voor twee, als webapp voor op het beginscherm. Zonder accou
 - **Babynamen** (via Week): los van elkaar kiezen, met een lijst van namen waar jullie allebei ja op zeiden
 - **Geboorteplan** en **Ziekenhuiskoffer** (via Week, Regelen en Weeën)
 - **Weeën**: timer, en wanneer je moet bellen
+- **Babyfase**: na de geboorte vervangen Vandaag (voeding, slaap, luiers, temperatuur) en Groei de tabbladen Week en Weeën
 - **Instellingen**: datum, telefoonnummer, kopie maken of openen, alles wissen
 
 ## Gegevens
