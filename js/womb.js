@@ -1,5 +1,5 @@
 /* De baby in 3D. De modellen zijn zelf geboetseerd en belicht met tools/baby3d (Python en Blender). Per periode:
-   modellen/<week>.bin   gzip: 'BAB2', aantal punten, aantal driehoeken, schaal, dan plaats (int16), richting (int8), plaats in de textuur (uint16), driehoeken (uint16)
+   modellen/<week>.bin   gzip: 'BAB2', aantal punten, aantal driehoeken, schaal, dan plaats (int16), richting en openheid (int8), plaats in de textuur (uint16), driehoeken (uint16)
    modellen/<week>.webp  huid met het licht erin (wortel van de lichtsterkte, bereik tot 2,2)
    modellen/<week>n.webp richting van het oppervlak, voor de glans
    modellen/wand.webp    de baarmoeder rondom */
@@ -14,9 +14,9 @@ const TONE = `vec3 tone(vec3 c) {
   c = pow(max(c, 0.), vec3(1.5)); float l = dot(c, vec3(.2126, .7152, .0722)); c = l + (c - l) * 1.22;
   return clamp(mat3(1.19688, -.0528969, -.0529716, -.0980209, 1.1519, -.0980434, -.0990297, -.0989612, 1.15107) * c, 0., 1.);
 }`;
-const VERTEX = `attribute vec3 p, n; attribute vec2 t; uniform mat3 turn, base; uniform vec3 view; varying vec2 T; varying vec3 P, N;
-void main() { vec3 q = turn * (base * p); q.y += view.z; P = q; N = n; T = t; float w = 2.95 - q.z; gl_Position = vec4(q.xy * view.xy, -q.z * .25 * w, w); }`;
-const FRAGMENT = `precision highp float; varying vec2 T; varying vec3 P, N; uniform sampler2D skin, bumps; uniform mat3 turn, base; ${TONE}
+const VERTEX = `attribute vec3 p; attribute vec4 n; attribute vec2 t; uniform mat3 turn, base; uniform vec3 view; varying vec2 T; varying vec3 P, N; varying float open;
+void main() { vec3 q = turn * (base * p); q.y += view.z; P = q; N = n.xyz; open = n.w; T = t; float w = 2.95 - q.z; gl_Position = vec4(q.xy * view.xy, -q.z * .25 * w, w); }`;
+const FRAGMENT = `precision highp float; varying vec2 T; varying vec3 P, N; varying float open; uniform sampler2D skin, bumps; uniform mat3 turn, base; ${TONE}
 vec3 shine(vec3 l, vec3 n, vec3 e, vec3 k) {
   l = turn * normalize(l); float q = max(dot(n, normalize(l + e)), 0.);
   return k * smoothstep(-.05, .35, dot(n, l)) * (pow(q, 70.) * .34 + pow(q, 16.) * .07);
@@ -24,7 +24,9 @@ vec3 shine(vec3 l, vec3 n, vec3 e, vec3 k) {
 void main() {
   vec3 a = texture2D(skin, T).rgb; a = a * a * 2.2;
   vec3 fine = texture2D(bumps, T).rgb * 2. - 1., n = normalize(turn * (base * normalize(mix(normalize(N), normalize(fine), .8)))), e = normalize(vec3(0., 0., 2.95) - P);
-  a += shine(vec3(-1.2, 2.2, 1.5), n, e, vec3(1., .9, .82)) + shine(vec3(2.1, .8, -1.), n, e, vec3(.9, .5, .36)) + shine(vec3(-2., -.2, -1.2), n, e, vec3(.7, .35, .28));
+  // Plooien, oorschelp en vingers wat dieper.
+  float o = smoothstep(.30, .92, open); a *= mix(vec3(.62, .36, .33), vec3(1.), o);
+  a += mix(.25, 1., o) * (shine(vec3(-1.2, 2.2, 1.5), n, e, vec3(1., .9, .82)) + shine(vec3(2.1, .8, -1.), n, e, vec3(.9, .5, .36)) + shine(vec3(-2., -.2, -1.2), n, e, vec3(.7, .35, .28)));
   a += vec3(.154, .056, .042) * pow(1. - max(dot(n, e), 0.), 4.);
   gl_FragColor = vec4(tone(a), 1.);
 }`;
@@ -222,7 +224,7 @@ export function babyCanvas(week, big = false) {
   return canvas;
 }
 
-// Dit model en de volgende twee klaarzetten voor gebruik zonder internet (elk ongeveer 700 kB).
+// Dit model en de volgende twee klaarzetten voor gebruik zonder internet (elk ongeveer 900 kB).
 export async function prefetch(week) {
   if (!possible() || navigator.connection?.saveData || !navigator.serviceWorker?.controller) return;
   const i = MODELS.indexOf(modelFor(week) ?? MODELS[0]);

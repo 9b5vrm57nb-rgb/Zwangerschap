@@ -67,15 +67,27 @@ def baby(p,P):
     d=smax(d,-ell(q,(1.05,-.573,0),(.075,.0095,.165)),.014)
     d=smax(d,-cap(q,(1.03,-.44,0),(1.035,-.49,0),.017,.02),.03)
     # oor
-    E=basis((.93,.30,.0),(-.25,1,.0)); ec=v3(-.12,-.25+P['eardrop'],.765)
-    qe=(qa-ec)@np.stack([nrm((.9,.12,.38)),nrm((-.1,1,.12)),nrm(np.cross(nrm((.9,.12,.38)),nrm((-.1,1,.12))))],1)
-    es=P['ear']; rr=np.sqrt((qe[...,0]/.135)**2+((qe[...,1])/.215)**2+1e-9)
-    u,vv,wz=qe[...,0]/es,qe[...,1]/es,qe[...,2]/es; rad=np.sqrt((u/(.135+.03*np.clip(vv/.2,-1,1)))**2+(vv/.215)**2+1e-9)
-    ear=ell(qe,(.0,.0,.0),(.155*es,.235*es,.05*es)); far=ear>.25
-    ear=ear+np.where(far,0,-.020*es*np.exp(-((rad-.90)/.13)**2)+.030*es*np.exp(-((rad-.60)/.17)**2)-.012*es*np.exp(-((rad-.36)/.13)**2)*(vv>-.12)+.03*es*np.exp(-((u-.03)**2+(vv+.03)**2)/.0022))
-    ear=smin(ear,ell(qe,(.025*es,-.205*es,.0),(.062*es,.065*es,.04*es)),.04)
+    E=basis((.93,.30,.0),(-.25,1,.0)); ec=v3(-.10,-.24+P['eardrop'],.768)
+    # vooraan vast aan het hoofd, achterrand iets naar buiten; bovenkant licht naar achter
+    ux=nrm((.93,.16,-.36)); vy=nrm(np.array((-.20,1,-.02))-ux*np.dot(ux,(-.20,1,-.02))); qe=(qa-ec)@np.stack([ux,vy,np.cross(ux,vy)],1)
+    es=P['ear']; u,vv,wz=qe[...,0]/es,qe[...,1]/es,qe[...,2]/es
+    # omtrek: boven breed, naar de oorlel smaller
+    wd=.128+.034*np.clip((vv+.05)/.2,-1.2,1)-.0; uu=u+.018*np.clip(vv/.2,-1,1); rad=np.sqrt((uu/wd)**2+((vv-.005)/.222)**2+1e-9)
+    ang=np.arctan2(vv,uu)                                          # 0 = voorkant
+    sm=lambda x:(lambda t:t*t*(3-2*t))(np.clip(x,0,1))
+    plate=smax((rad-1)*.13,np.abs(wz+.012-.045*np.clip(rad,0,1)**2)-.027,.02)          # schaaltje
+    g_=lambda r0,s0:np.exp(-((rad-r0)/s0)**2)
+    front=sm((uu/wd-.1)/.8)
+    helix=.022*g_(.88,.15)*(1-.8*front)*sm((vv+.20)/.12); anti=.016*g_(.50,.14)*sm((-uu+.05)/.08)*sm((vv+.17)/.10)
+    concha=.030*np.exp(-(((uu-.020)/.048)**2+((vv+.03)/.080)**2)**1.)
+    ear=np.where(rad<1.7,plate-helix-anti+concha,ell(qe/es,(0,0,0),(.15,.235,.06)))
+    # vulling erachter, zodat de schelp vastzit en nergens doorschijnt
+    ear=smin(ear,ell(qe/es,(.030,-.02,-.066),(.118,.200,.066)),.02)
+    ear=smin(ear,cap(qe/es,(.098,.105,-.012),(.080,-.165,-.012),.024,.026),.03)                 # voorrand, vast aan het hoofd
+    ear=smin(ear,ell(qe/es,(.030,-.185,-.004),(.058,.055,.036)),.03)                           # oorlel
+    ear=smin(ear,ell(qe/es,(.092,-.050,.012),(.026,.040,.024)),.025)*es*.85                      # voorste knobbeltje
     if es<.6: ear=np.full(d.shape,9,F)
-    head=smin(d,ear,.04)
+    head=smin(d,ear,.035)
     # ---- romp: keten langs een gebogen rug
     N=H+R@v3(-.32,-.62,0)          # aanhechting nek
     T=lambda x,y,z=0:(N[0]+x*bs,N[1]+y*bs,z*bs)
@@ -99,13 +111,13 @@ def baby(p,P):
         a=.0 if sd==1 else 1.
         # arm
         sh=f(-.04,-.52,.60*g); el=f(.52+.06*a,-1.28+.10*a,.86*g-.05*a); wr=np.array(P['wr1'] if sd==1 else P['wr2'],F); wr=np.array(T(wr[0],wr[1],wr[2]*sd) if P['chest'] else (wr[0],wr[1],wr[2]*sd),F); sv=np.array(sh,F); wr=sv+(wr-sv)*ll; el=tuple(sv+(np.array(el,F)-sv)*ll)
-        arm=smin(cap(p,sh,el,.235*L*bs,.185*L*bs),cap(p,el,wr,.18*L*bs,.115*L*bs),.05*bs)
+        arm=smin(cap(p,sh,el,.262*L*bs,.205*L*bs),cap(p,el,wr,.203*L*bs,.128*L*bs),.05*bs)
         if fat>.55:
             m=np.array(el,F)*.45+wr*.55; ax=nrm(wr-np.array(el,F)); r=np.sqrt(np.maximum(((p-m)**2).sum(-1)-((p-m)@ax)**2,0))
             groove=np.sqrt((r-.158*L*bs)**2+((p-m)@ax)**2)-.012; arm=smax(arm,-groove,.05*fat)
         fw=np.array(P['hf1'] if sd==1 else P['hf2'],F)*v3(1,1,sd); up=np.array(P['hu1'] if sd==1 else P['hu2'],F)*v3(1,1,sd)
         hs=P['hand']*bs; arm=smin(arm,hand(p,wr,fw,up,hs,P['curl1'] if sd==1 else P['curl2'],-1),.05*bs)
-        arm=smin(arm,ell(p,sh,(.27*L*bs,.27*L*bs,.25*L*bs)),.06*bs)
+        arm=smin(arm,ell(p,sh,(.30*L*bs,.30*L*bs,.27*L*bs)),.06*bs)
         # been
         hp=f(.46,-1.98,.36*g); kn=f(1.36-.08*a,-1.42-.14*a,.60*g+.04*a); an=f(1.12+.20*a,-2.34-.04*a,(.10 if sd==1 else .30)); hv=np.array(hp,F); kn=tuple(hv+(np.array(kn,F)-hv)*ll); an=tuple(hv+(np.array(an,F)-hv)*ll)
         leg=smin(cap(p,hp,kn,.36*L*bs*g,.235*L*bs),cap(p,kn,an,.225*L*bs,.13*L*bs),.05*bs)
@@ -124,7 +136,7 @@ def baby(p,P):
         a0,a1,a2,a3=ctl[i:i+4]
         for t in np.linspace(0,1,9,endpoint=False): pts.append(.5*((2*a1)+(-a0+a2)*t+(2*a0-5*a1+4*a2-a3)*t*t+(-a0+3*a1-3*a2+a3)*t**3))
     pts.append(ctl[-1]); pts=np.array(pts,F)
-    cr_=.085*bs*P['cord']; lo,hi=pts.min(0)-.3,pts.max(0)+.3
+    cr_=.062*bs*P['cord']; lo,hi=pts.min(0)-.3,pts.max(0)+.3
     sel=np.all((p>lo)&(p<hi),-1); cord=np.full(p.shape[:-1],9,F)
     if sel.any():
         ps=p[sel]; best=np.full(len(ps),9,F); acc=0; U=nrm((.1,.2,1))

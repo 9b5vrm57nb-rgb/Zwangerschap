@@ -14,13 +14,16 @@ S={8:(0,.72,.66,.66,.37,.62,.55,-.16,.3,-20,.62,0,.75,.82),
 36:(.88,.96,1,1.15,.33,1.,1,0,0,-24,0,.75,1,1),
 40:(1.05,1.03,1,1.18,.33,1.,1,0,0,-24,0,.75,1,1)}
 SK={8:(.93,.62,.55),10:(.93,.62,.55),12:(.93,.62,.54),14:(.92,.60,.52),17:(.91,.61,.53),20:(.91,.61,.53),24:(.91,.63,.55),28:(.92,.66,.57),32:(.92,.67,.57),36:(.93,.70,.60),40:(.94,.72,.62)}
-def one(w):
+def params(w):
     if w in E: P=dict(w=w,skin=(.93,.64,.58),eyedark=.85,lash=0)
     else:
         P=dict(zip(K,S[w]));P['skin']=SK[w];P['cord']=1.25 if w<16 else 1.
         if w<15: P.update(chest=1,wr1=(.98,-.98,.46),hf1=(.80,.45,-.38),hu1=(.45,-.75,.45),curl1=.35,wr2=(.98,-1.16,.40),hf2=(.75,.30,-.55),hu2=(.40,-.75,.50),curl2=.4)
-    V,Fc,Nn,ao,M,P,t,n0=make(str(w),P,.021 if w>15 else .018,30000); save(f'../../modellen/{w}.bin',V,Fc,Nn,ao,colour(V,Nn,ao,M,P)); import os
-    return w,len(V),round(t,1),os.path.getsize(f'../../modellen/{w}.bin')//1024,V.min(0).round(2).tolist(),V.max(0).round(2).tolist()
+    return P
+def one(w):
+    P=params(w)
+    V,Fc,Nn,ao,M,P,t,n0=make(str(w),P,.021 if w>15 else .018,30000); save(f'out/{w}.gz',V,Fc,Nn,ao,colour(V,Nn,ao,M,P)); import os
+    return w,len(V),round(t,1),os.path.getsize(f'out/{w}.gz')//1024,V.min(0).round(2).tolist(),V.max(0).round(2).tolist()
 if __name__=='__main__':
     ws=[int(x) for x in sys.argv[1:]] or list(E)+list(S)
     with ProcessPoolExecutor(4) as e:
