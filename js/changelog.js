@@ -1,6 +1,6 @@
 // Nieuwste versie bovenaan. Het nummer moet gelijk zijn aan VERSION in sw.js.
 export const CHANGELOG = [
-  { version: '1.10', date: '2026-12-23', items: [
+  { version: '1.10', date: '2026-12-24', items: [
     'Echte foto’s bij de grootte van de baby, in plaats van tekeningetjes. Ze werken ook zonder internet.',
   ] },
   { version: '1.9', date: '2026-12-23', items: [
