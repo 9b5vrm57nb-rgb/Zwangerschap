@@ -12,7 +12,6 @@ import { CREDITS } from './credits.js';
 import { THEMES, themeNow, setTheme, applyTheme } from './themes.js';
 import * as R from './reminders.js';
 import * as P from './push.js';
-import * as W from './womb.js';
 import { icon } from './icons.js';
 import { icsFor } from './calendar.js';
 import { CHANGELOG } from './changelog.js';
@@ -160,25 +159,6 @@ function tape(current, selected) {
   return h('div', { class: 'tape', role: 'group', 'aria-label': 'Kies een week' }, weeks);
 }
 
-let bigWeek = null;
-function womb(week) {
-  const canvas = W.babyCanvas(week);
-  return canvas && h('div', { class: 'wombbox' }, canvas, h('div', { class: 'row' }, h('span', { class: 'soft' }, 'Draai met je vinger'),
-    h('button', { class: 'quiet', onclick: () => { bigWeek = week; go('baby3d'); } }, 'Groot bekijken')));
-}
-function viewWomb() {
-  const week = Math.min(42, Math.max(5, bigWeek ?? now().week)), model = W.modelFor(week);
-  const step = d => { const i = W.MODELS.indexOf(model) + d; if (W.MODELS[i]) { bigWeek = W.MODELS[i]; render(); } };
-  const i = W.MODELS.indexOf(model);
-  return [
-    pageHead(`Rond week ${model}`),
-    h('div', { class: 'wombbox' }, W.babyCanvas(week, true) ?? h('p', { class: 'empty' }, 'Je telefoon kan het 3D-model niet tonen.')),
-    h('div', { class: 'row steps' }, h('button', { class: 'quiet', disabled: i === 0, onclick: () => step(-1) }, i ? `Week ${W.MODELS[i - 1]}` : 'Eerste'),
-      h('button', { class: 'quiet', disabled: i === W.MODELS.length - 1, onclick: () => step(1) }, W.MODELS[i + 1] ? `Week ${W.MODELS[i + 1]}` : 'Laatste')),
-    h('p', { class: 'fine' }, 'Draai met één vinger, zoom met twee. Dit is een geboetseerd model, geen echo of medisch beeld. Houding, huidskleur en gezicht van jullie baby zijn anders. Kleine baby’s zijn hier even groot getoond als grote.'),
-  ];
-}
-
 function viewWeek() {
   const g = now();
   const current = Math.min(42, Math.max(0, g.week));
@@ -199,7 +179,6 @@ function viewWeek() {
       h('div', { class: 'row' }, h('h2', {}, `Week ${w}`),
         w !== current && h('button', { class: 'quiet', onclick: () => { shownWeek = null; render(); } }, 'Naar deze week')),
       h('div', { class: 'card' },
-        womb(w),
         size && h('p', { class: 'size' }, h('strong', {}, `${String(size[0]).replace('.', ',')} cm`), size[1] && h('strong', {}, `${size[1].toLocaleString('nl-BE')} gram`),
           h('small', {}, `Gemiddeld, van kruin tot ${w < 14 ? 'stuit' : 'hiel'}`)),
         w >= 4 && [h('h3', {}, w > 40 ? 'Zo lang als, of net iets langer' : size ? 'Ongeveer zo lang als' : 'Ongeveer zo groot als'),
@@ -1430,7 +1409,7 @@ async function watchUpdates() {
 // Pagina's die je vanaf een tabblad opent; Terug gaat naar dat tabblad.
 const isTab = t => tabs().some(([id]) => id === t);
 let cameFrom = 'week';
-function go(t) { if (isTab(tab) && !isTab(t)) cameFrom = tab; shownWeek = tab === 'baby3d' && t === 'week' ? bigWeek : null; tab = t; render(); scrollTo(0, 0); }
+function go(t) { if (isTab(tab) && !isTab(t)) cameFrom = tab; tab = t; shownWeek = null; render(); scrollTo(0, 0); }
 
 let lastTab;
 const foldKey = d => d.dataset.id ?? d.querySelector('summary').textContent.split(' (')[0];
@@ -1440,10 +1419,10 @@ function render() {
   nav.hidden = !S.due;
   if (!S.due) { main.replaceChildren(viewStart(), versionLine()); return; }
   // Na de geboorte vervallen Week en Weeën, ook als de andere telefoon dat net heeft ingesteld.
-  const other = S.baby ? { week: 'baby', ween: 'baby', baby3d: 'baby' } : { baby: 'week', groei: 'week', weetjes: 'week' };
+  const other = S.baby ? { week: 'baby', ween: 'baby' } : { baby: 'week', groei: 'week', weetjes: 'week' };
   tab = other[tab] ?? tab;
   cameFrom = other[cameFrom] ?? cameFrom;
-  const views = { baby: viewBaby, groei: viewGrowth, week: viewWeek, afspraken: viewAppointments, regelen: viewTasks, dagboek: viewDiary, ween: viewContractions, namen: viewNames, plan: viewPlan, koffer: viewBag, gezond: viewHealth, eten: viewFood, kaartjes: viewGuests, fotos: viewCredits, meer: viewMore, bellen: viewCall, weetjes: viewTips, nood: viewCard, baby3d: viewWomb };
+  const views = { baby: viewBaby, groei: viewGrowth, week: viewWeek, afspraken: viewAppointments, regelen: viewTasks, dagboek: viewDiary, ween: viewContractions, namen: viewNames, plan: viewPlan, koffer: viewBag, gezond: viewHealth, eten: viewFood, kaartjes: viewGuests, fotos: viewCredits, meer: viewMore, bellen: viewCall, weetjes: viewTips, nood: viewCard };
   main.replaceChildren(...[views[tab]()].flat(Infinity).filter(Boolean));
   main.querySelectorAll('details').forEach(d => { d.open = opened.includes(foldKey(d)); });
   nav.replaceChildren(...tabs().map(([id, label]) => h('button', { 'aria-current': id === (isTab(tab) ? tab : cameFrom) ? 'page' : null, onclick: () => go(id) }, icon(id), label)));
@@ -1479,4 +1458,3 @@ try {
 }
 navigator.serviceWorker?.addEventListener('message', e => { if (S.due && isTab(e.data?.open) && !document.querySelector('dialog')) go(e.data.open); });
 if ('serviceWorker' in navigator) watchUpdates().catch(console.error);
-setTimeout(() => { if (S.due && !S.baby) W.prefetch(now().week).catch(console.warn); }, 8000);

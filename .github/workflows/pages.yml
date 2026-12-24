@@ -16,7 +16,7 @@ jobs:
       - run: npm test
       - run: |
           mkdir _site
-          cp -r index.html style.css sw.js manifest.webmanifest js fonts icons photos modellen _site/
+          cp -r index.html style.css sw.js manifest.webmanifest js fonts icons photos _site/
       - uses: actions/upload-pages-artifact@v5
   # Aparte taak: mislukt dit, dan kan alleen deze stap opnieuw, zonder een tweede upload.
   publiceren:

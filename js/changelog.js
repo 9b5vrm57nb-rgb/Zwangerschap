@@ -1,5 +1,8 @@
 // Nieuwste versie bovenaan. Het nummer moet gelijk zijn aan VERSION in sw.js.
 export const CHANGELOG = [
+  { version: '1.15', date: '2026-12-24', items: [
+    'De baby in 3D is weer weg. De foto’s om de grootte te vergelijken blijven.',
+  ] },
   { version: '1.14', date: '2026-12-24', items: [
     'De baby in 3D ziet er veel echter uit, met een doorschijnende huid, adertjes en de baarmoeder eromheen.',
   ] },
