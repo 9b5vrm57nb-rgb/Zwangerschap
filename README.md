@@ -11,6 +11,8 @@ Een zwangerschapsapp voor twee, als webapp voor op het beginscherm. Zonder accou
 - **Babynamen** (via Meer): los van elkaar kiezen, met een lijst van namen waar jullie allebei ja op zeiden
 - **Geboorteplan** en **Ziekenhuiskoffer** (via Meer, Regelen en Weeën)
 - **Weeën** (via Meer, vanaf week 36 ook bij Week): timer, en wanneer je moet bellen
+- **Noodkaart** (via Meer) en **losse vragen**, die vanzelf bij de volgende afspraak komen
+- **Herinneringen**: meldingen voor afspraken en taken, via de koppeling
 - **Babyfase**: na de geboorte vervangen Vandaag (voeding, slaap, luiers, temperatuur) het tabblad Week; Groei staat dan bij Meer
 - **Instellingen** (onderaan bij Meer): kleuren, datum, telefoonnummer, kopie maken of openen, alles wissen
 
@@ -19,6 +21,9 @@ Een zwangerschapsapp voor twee, als webapp voor op het beginscherm. Zonder accou
 Alles staat in de browseropslag (IndexedDB) van het toestel. Wie telefoons koppelt, bewaart de gegevens ook in
 Supabase, vooraf op de telefoon versleuteld (AES-GCM, sleutel uit de koppelcode). De server ziet wel wanneer en hoeveel
 er wordt gewijzigd, maar niet wat. Zie `js/sync.js` en `supabase/koppeling.sql`. Een koppelcode hoort nooit in deze repository.
+
+Voor herinneringen kent de server alleen de tijdstippen en het meldadres van elke telefoon (`supabase/meldingen.sql`,
+`supabase/functions/melder`). Het seintje is leeg; `sw.js` toont de tekst die de app zelf heeft klaargezet.
 
 Een kopie is een gewoon, onversleuteld bestand.
 **Zet nooit een kopie in deze repository**: die is openbaar.

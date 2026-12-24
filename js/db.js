@@ -1,4 +1,4 @@
-// Alles staat in IndexedDB op dit toestel. Er is geen server.
+// Alles staat in IndexedDB op dit toestel.
 const open = new Promise((ok, fail) => {
   const r = indexedDB.open('zwangerschap', 1);
   r.onupgradeneeded = () => { r.result.createObjectStore('state'); r.result.createObjectStore('photos'); };
@@ -18,6 +18,9 @@ async function run(stores, mode, work) {
 
 export const loadState = () => run(['state'], 'readonly', s => s('state').get('main'));
 export const saveState = state => run(['state'], 'readwrite', s => s('state').put(state, 'main'));
+// Teksten van herinneringen; sw.js leest ze als er een seintje komt.
+export const loadReminders = async () => await run(['state'], 'readonly', s => s('state').get('meldingen')) ?? [];
+export const saveReminders = list => run(['state'], 'readwrite', s => s('state').put(list, 'meldingen'));
 export const getPhoto = id => run(['photos'], 'readonly', s => s('photos').get(id));
 
 // Gegevens en foto's samen, zodat nooit de helft bewaard blijft.

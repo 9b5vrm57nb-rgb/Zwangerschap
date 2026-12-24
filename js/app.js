@@ -10,6 +10,8 @@ import * as F from './food.js';
 import { compareFor, nameOf } from './compare.js';
 import { CREDITS } from './credits.js';
 import { THEMES, themeNow, setTheme, applyTheme } from './themes.js';
+import * as R from './reminders.js';
+import * as P from './push.js';
 import { icon } from './icons.js';
 import { icsFor } from './calendar.js';
 import { CHANGELOG } from './changelog.js';
@@ -49,6 +51,8 @@ const when = iso => `${fmt(iso, { weekday: 'long', day: 'numeric', month: 'long'
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const now = () => L.gestation(S.due, L.localISO());
 const isBorn = date => S.baby && K.ageDays(S.baby.born, date) >= 0;
+const recent = () => L.localMinute(new Date(Date.now() - R.GRACE));
+const upcoming = () => R.nextAppointment(S, recent());
 const byTime = (a, b) => (a.when < b.when ? -1 : 1);
 
 let toastTimer;
@@ -161,7 +165,7 @@ function viewWeek() {
   const w = shownWeek ?? current;
   const size = SIZES[w];
   const [baby, you] = WEEKS[w];
-  const next = S.appointments.filter(a => a.when >= L.localMinute()).sort(byTime)[0];
+  const next = upcoming();
   const todo = TASKS.filter(t => !S.done[t.id] && L.taskPhase(t, g.week) === 'nu');
   const countdown = g.left > 0 ? `Nog ${plural(g.left, 'dag', 'dagen')} tot ${longDate(S.due)}`
     : g.left === 0 ? 'Vandaag is de uitgerekende datum' : `${plural(-g.left, 'dag', 'dagen')} na ${longDate(S.due)}`;
@@ -184,6 +188,7 @@ function viewWeek() {
     h('section', {}, h('h2', {}, 'Wat komt eraan'),
       h('ul', { class: 'lines' },
         next ? pageLine('afspraken', next.title, when(next.when)) : pageLine('afspraken', 'Nog geen afspraak', 'Voeg je volgende raadpleging toe'),
+        iconLine('vragen', 'Vraag opschrijven', R.openQuestions(S).length ? `${plural(R.openQuestions(S).length, 'vraag', 'vragen')} voor je volgende afspraak` : 'Voor je volgende afspraak', () => editQuestion()),
         pageLine('regelen', todo.length ? `${plural(todo.length, 'ding', 'dingen')} te regelen` : 'Alles van nu is geregeld', todo.length ? `Bijvoorbeeld: ${todo[0].title.replace(/^./, c => c.toLowerCase())}` : 'Kijk wat er later komt'))),
     g.days >= 245 && h('section', {}, h('h2', {}, 'Is je baby geboren?'), h('p', {}, 'Dan schakelt de app over naar voeding, slaap en groei.'),
       h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: editBaby }, 'De baby is er'))),
@@ -211,20 +216,40 @@ function editAppointment(a) {
       };
       return change(s => { s.appointments = [...s.appointments.filter(x => x.id !== a.id), item]; });
     },
-    remove: isNew ? null : () => confirm('Deze afspraak verwijderen?') && change(s => { s.appointments = s.appointments.filter(x => x.id !== a.id); }),
+    remove: isNew ? null : () => confirm('Deze afspraak verwijderen?') && change(s => { s.appointments = s.appointments.filter(x => x.id !== a.id); s.questions = s.questions.filter(q => q.done !== a.id); }),
   });
 }
 
+function editQuestion(q) {
+  sheet(q ? 'Vraag wijzigen' : 'Vraag opschrijven', [field('Wat wil je vragen?', h('textarea', { name: 'text', rows: 3, required: true, maxlength: 500, value: q?.text ?? '' }),
+    upcoming() ? `Komt bij: ${upcoming().title}, ${when(upcoming().when)}. Stel je hem dan niet, dan schuift hij door.` : 'Komt vanzelf bij je volgende afspraak zodra je die toevoegt.')], {
+    save: f => {
+      const text = val(f, 'text');
+      if (!text) return false;
+      return change(s => { const x = s.questions.find(y => y.id === q?.id); if (x) x.text = text; else s.questions.push({ id: newId(), text, done: false }); });
+    },
+    remove: q && (() => change(s => { s.questions = s.questions.filter(x => x.id !== q.id); })),
+  });
+}
+const editLink = q => h('button', { class: 'quiet', 'aria-label': `Vraag wijzigen: ${q.text}`, onclick: () => editQuestion(q) }, 'Wijzigen');
+
 function appointmentItem(a) {
+  const isNext = upcoming()?.id === a.id;
+  const loose = S.questions.filter(q => (q.done ? q.done === a.id : isNext));
   const g = L.gestation(S.due, a.when.slice(0, 10));
   return h('li', { class: 'item' },
     h('div', { class: 'row' }, h('h3', {}, a.title), h('button', { class: 'quiet', 'aria-label': `${a.title} wijzigen`, onclick: () => editAppointment(a) }, 'Wijzigen')),
     h('p', {}, when(a.when), isBorn(a.when.slice(0, 10)) ? `, ${K.ageText(S.baby.born, a.when.slice(0, 10))} oud` : g.days >= 0 && `, ${g.week}+${g.day}`, a.place && [h('br'), a.place]),
-    a.questions.length > 0 && h('div', { class: 'checks' }, a.questions.map((q, i) => h('label', {},
+    (a.questions.length > 0 || loose.length > 0) && h('div', { class: 'checks' }, a.questions.map((q, i) => h('label', {},
       h('input', { type: 'checkbox', checked: q.done, onchange: e => {
         const on = e.target.checked;
         change(s => { s.appointments.find(x => x.id === a.id).questions[i].done = on; });
-      } }), h('span', {}, q.text)))),
+      } }), h('span', {}, q.text))),
+    loose.map(q => h('div', { class: 'row question' }, h('label', {}, h('input', { type: 'checkbox', checked: !!q.done, onchange: e => {
+      const on = e.target.checked;
+      change(s => { const x = s.questions.find(y => y.id === q.id); if (x) x.done = on ? a.id : false; });
+    } }), h('span', {}, q.text)), editLink(q)))),
+    isNext && h('button', { class: 'quiet addq', onclick: () => editQuestion() }, 'Vraag toevoegen'),
     a.notes && h('p', { class: 'pre' }, a.notes),
     a.when >= L.localMinute() && h('button', { class: 'quiet', 'aria-label': `${a.title} in je agenda zetten`, onclick: () => addToCalendar(a) }, 'In je agenda zetten'));
 }
@@ -245,12 +270,13 @@ async function giveFile(file) {
 }
 
 function viewAppointments() {
-  const t = L.localMinute();
+  const t = recent();
   const all = [...S.appointments].sort(byTime);
   const next = all.filter(a => a.when >= t);
   const past = all.filter(a => a.when < t).reverse();
   return [
     h('header', { class: 'top' }, h('h1', {}, 'Afspraken'), h('button', { class: 'primary', onclick: () => editAppointment() }, 'Toevoegen')),
+    !next.length && R.openQuestions(S).length > 0 && h('section', {}, h('h2', {}, 'Vragen voor je volgende afspraak'), h('ul', { class: 'names' }, R.openQuestions(S).map(q => h('li', { class: 'row' }, h('span', {}, q.text), editLink(q))))),
     next.length ? h('ul', { class: 'items' }, next.map(appointmentItem))
       : h('p', { class: 'empty' }, 'Er staat niets gepland. Voeg een raadpleging of echo toe en schrijf er meteen je vragen bij.'),
     past.length > 0 && h('details', {}, h('summary', {}, `Geweest (${past.length})`), h('ul', { class: 'items' }, past.map(appointmentItem))),
@@ -995,7 +1021,7 @@ const callRows = list => h('ul', { class: 'bullets' }, list.map(x => h('li', {},
 function viewCall() {
   if (!S.baby) return [pageHead('Wanneer bel je?'), h('section', {}, h('h2', {}, 'Bel altijd direct als'), callRows(CALL_NOW)),
     h('section', {}, h('h2', {}, 'En ook bij'), callRows(H.ALARM.slice(0, 4)),
-    h('p', {}, 'Is er direct levensgevaar? Bel ', h('a', { href: 'tel:112' }, '112'), '.'), h('div', { class: 'actions' }, callButton()))];
+    h('p', {}, 'Is er direct levensgevaar? Bel ', h('a', { href: 'tel:112' }, '112'), '.'), h('div', { class: 'actions' }, callButton())), cardRow()];
   return [pageHead('Wanneer bel je?'),
     h('section', {}, h('h2', {}, 'Bel direct een arts bij'), h('ul', { class: 'bullets' }, K.ALARM.map(x => h('li', {}, x[0].toUpperCase() + x.slice(1)))), babyCall()),
     h('section', {}, h('h2', {}, 'En voor wie bevallen is'), h('p', {}, 'Bel je vroedvrouw, gynaecoloog of het ziekenhuis bij:'), h('ul', { class: 'bullets' }, K.ALARM_PARENT.map(x => h('li', {}, x[0].toUpperCase() + x.slice(1)))),
@@ -1005,6 +1031,41 @@ function viewCall() {
 const viewTips = () => [pageHead('Goed om te weten'),
     K.TIPS.map(x => h('section', {}, h('h2', {}, x.title), h('p', {}, x.text, ' ', h('a', { href: x.url, target: '_blank', rel: 'noopener noreferrer' }, `Meer op ${new URL(x.url).hostname.replace('www.', '')}`)))),
 ];
+const cardRow = () => h('ul', { class: 'lines spaced' }, pageLine('nood', 'Noodkaart', cardSummary()));
+const cardSummary = () => (S.card ? 'Bloedgroep, allergieën, nummers' : 'Voor als het snel moet gaan');
+const telLink = (number, text) => { const tel = number.replace(/[^\d+]/g, ''); return tel && h('a', { class: 'primary', href: `tel:${tel}` }, text); };
+function editCard() {
+  const c = S.card ?? {};
+  const input = { born: { type: 'date' }, contactPhone: { type: 'tel' }, blood: { placeholder: 'Bijvoorbeeld O+' } };
+  const hint = { medical: 'Bijvoorbeeld diabetes, GBS of een eerdere keizersnede', meds: 'Met de dosis', allergies: 'Ook voor medicatie of latex' };
+  sheet('Noodkaart', L.CARD.map(([k, label]) => field(label, ['meds', 'medical', 'allergies'].includes(k) ? h('textarea', { name: k, rows: 2, maxlength: 500, value: c[k] ?? '' })
+    : h('input', { name: k, value: c[k] ?? '', maxlength: 200, autocomplete: 'off', ...input[k] }), hint[k])), {
+    save: f => {
+      const card = Object.fromEntries(L.CARD.map(([k]) => [k, val(f, k)]));
+      return change(s => { s.card = Object.values(card).some(Boolean) ? card : null; });
+    },
+  });
+}
+function cardLines() {
+  const c = S.card ?? {}, g = now();
+  return [
+    ...L.CARD.slice(0, 2), ['now', S.baby ? 'Bevallen' : 'Zwanger'], ...L.CARD.slice(2),
+  ].map(([k, label]) => [label, k === 'now' ? (S.baby ? longDate(S.baby.born.slice(0, 10)) : `${plural(g.week, 'week', 'weken')} en ${plural(g.day, 'dag', 'dagen')}, uitgerekend op ${longDate(S.due)}`)
+    : k === 'born' && c[k] ? longDate(c[k]) : c[k]]).filter(([, v]) => v);
+}
+function viewCard() {
+  const c = S.card;
+  return [
+    pageHead('Noodkaart', c && h('button', { class: 'primary', onclick: editCard }, 'Wijzigen')),
+    c ? h('ul', { class: 'lines carddata' }, cardLines().map(([label, v]) => h('li', {}, h('span', { class: 'soft' }, label), h('strong', { class: 'pre' }, v))))
+      : [h('p', { class: 'empty' }, 'Zet hier je bloedgroep, allergieën, medicatie en belangrijke nummers bij elkaar. Je partner heeft de kaart dan ook, als jullie telefoons gekoppeld zijn.'),
+        h('button', { class: 'primary', onclick: editCard }, 'Kaart invullen')],
+    h('div', { class: 'actions' }, h('a', { class: 'primary danger', href: 'tel:112' }, 'Bel 112'), !S.baby && telLink(S.phone, 'Bel het verloskwartier'), c && telLink(c.contactPhone, `Bel ${c.contact || 'contactpersoon'}`),
+      c && h('button', { class: 'quiet', onclick: () => shareText('Noodkaart', cardLines().map(x => x.join(': ')).join('\n')) }, navigator.share ? 'Kaart delen' : 'Kaart kopiëren')),
+    h('p', { class: 'fine' }, 'Werkt ook zonder internet. Is je telefoon vergrendeld, dan kan een hulpverlener deze kaart niet zien. Vul daarom ook de medische ID van je telefoon in: op iPhone in de app Gezondheid, op Android bij Veiligheid en noodgevallen.'),
+  ];
+}
+
 function viewMore() {
   const rows = (title, ...items) => h('section', {}, h('h2', {}, title), h('ul', { class: 'lines' }, items));
   const cards = pageLine('kaartjes', 'Kaartjes en doopsuiker', guestSummary());
@@ -1013,14 +1074,15 @@ function viewMore() {
     h('header', { class: 'top' }, h('h1', {}, 'Meer')),
     S.baby ? [
       rows('De baby', pageLine('groei', 'Groei', 'Gewicht, lengte en hoofdomtrek'), pageLine('bellen', 'Wanneer bel je een arts?', 'Voor de baby en voor wie bevallen is'), pageLine('weetjes', 'Goed om te weten', 'Drinken en veilig slapen')),
-      rows('Samen', cards),
+      rows('Samen', pageLine('nood', 'Noodkaart', cardSummary()), cards),
     ] : [
-      rows('Gezondheid', pageLine('bellen', 'Wanneer bel je?', 'Wanneer je niet mag wachten'), pageLine('ween', 'Weeën', 'Timen hoe vaak ze komen'), pageLine('gezond', 'Klachten en gewicht', healthSummary()), pageLine('eten', 'Mag ik dit eten?', 'Zoek eten en drinken op')),
+      rows('Gezondheid', pageLine('bellen', 'Wanneer bel je?', 'Wanneer je niet mag wachten'), pageLine('nood', 'Noodkaart', cardSummary()), pageLine('ween', 'Weeën', 'Timen hoe vaak ze komen'), pageLine('gezond', 'Klachten en gewicht', healthSummary()), pageLine('eten', 'Mag ik dit eten?', 'Zoek eten en drinken op')),
       rows('Voorbereiden', pageLine('namen', 'Babynamen', namesSummary()), pageLine('plan', 'Geboorteplan', planSummary()), pageLine('koffer', 'Ziekenhuiskoffer', bagSummary()), cards),
     ],
     rows('Instellingen',
       iconLine('datum', S.baby ? 'Telefoonnummer' : 'Datum en telefoonnummer', S.baby ? 'Van je vroedvrouw of materniteit' : `Uitgerekend op ${longDate(S.due)}`, openSettings),
       (S.baby || now().days >= 154) && iconLine('baby', S.baby ? 'Gegevens van de baby' : 'De baby is er', S.baby ? 'Naam, geboorte en arts' : 'Schakel over naar voeding en slaap', S.baby ? openBabySettings : editBaby),
+      iconLine('bel', 'Herinneringen', P.isOn() && S.sync ? 'Aan op deze telefoon' : 'Uit op deze telefoon', openReminders),
       iconLine('koppelen', 'Telefoons koppelen', linked, openLink),
       iconLine('kleuren', 'Kleuren', 'Kleur kiezen, licht of donker', openColors),
       iconLine('kopie', 'Kopie en wissen', 'Alles bewaren of verwijderen', openData)),
@@ -1039,6 +1101,39 @@ function panel(title, build) {
   dlg.showModal();
   dlg.scrollTop = 0;
   return dlg;
+}
+function openReminders() {
+  const again = () => { dlg.close(); render(); openReminders(); };
+  const busy = work => async e => {
+    const button = e.currentTarget;
+    button.disabled = true;
+    try { await work(); } catch (err) { console.error(err); toast('Dat is niet gelukt. Controleer je internet en probeer het opnieuw.'); } finally { button.disabled = false; }
+  };
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  const dlg = panel('Herinneringen', () => {
+    const intro = h('p', { class: 'gap' }, 'Je krijgt een melding om 18 uur op de dag vóór een afspraak, en als een taak bijna klaar moet zijn.');
+    if (!P.possible()) return [intro, h('p', {}, standalone ? 'Deze telefoon ondersteunt geen meldingen. Werk je telefoon bij als dat kan.' : 'Zet de app eerst op je beginscherm en open hem daar. Op een iPhone werken meldingen alleen zo.')];
+    if (!S.sync) return [intro, h('p', {}, 'Koppel eerst jullie telefoons. De meldingen lopen via dezelfde koppeling.'), h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: () => { dlg.close(); openLink(); } }, 'Telefoons koppelen'))];
+    const { secret } = S.sync;
+    if (P.isOn()) {
+      const list = R.reminders(S).slice(0, 4);
+      return [h('p', { class: 'gap' }, 'Herinneringen staan aan op deze telefoon.'),
+        list.length > 0 && [h('h3', {}, 'Komt eraan'), h('ul', { class: 'bullets' }, list.map(x => h('li', {}, h('b', {}, x.title), h('small', {}, when(L.localMinute(new Date(x.at)))))))],
+        h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: busy(async () => { if (await P.test(secret)) toast('De proefmelding komt binnen een minuut of twee. Je mag de app sluiten.'); else toast('Dat is niet gelukt. Zet herinneringen uit en weer aan.'); }) }, 'Proefmelding sturen'),
+          h('button', { class: 'quiet red', onclick: busy(async () => {
+            if (await P.turnOff(secret) === 0) await change(s => { s.remind = false; });
+            again();
+          }) }, 'Uitzetten'))];
+    }
+    return [intro, h('p', {}, 'De server weet dan wanneer hij een seintje stuurt, maar niet waarover het gaat. Zet het op elke telefoon apart aan.'),
+      Notification.permission === 'denied' ? h('p', {}, h('b', {}, 'Meldingen zijn geblokkeerd. Sta ze toe in de instellingen van je telefoon en open de app opnieuw.'))
+        : h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: busy(async () => {
+          const result = await P.turnOn(secret);
+          if (result === 'weg') { toast('De koppeling bestaat niet meer.'); return; }
+          if (result === 'aan') await change(s => { s.remind = true; });
+          again();
+        }) }, 'Aanzetten'))];
+  });
 }
 const openColors = () => panel('Kleuren', colorSection);
 const openLink = () => panel('Telefoons koppelen', linkSection);
@@ -1095,11 +1190,13 @@ function askWipe() {
       h('span', {}, 'Wis ook de online gegevens. De koppeling stopt dan en de andere telefoon houdt wat daarop staat.')))], {
     saveText: 'Alles wissen', danger: true,
     save: async f => {
+      if (S.sync && P.isOn()) await P.turnOff(S.sync.secret).catch(console.warn);
       if (S.sync && f.elements.online.checked) {
         try { await Y.deleteRoom(S.sync.secret); } catch { toast('Online wissen is niet gelukt. Er is niets gewist. Controleer je internet en probeer het opnieuw.'); return false; }
       }
       try { await inQueue(async () => { await db.wipe(); S = L.emptyState(); }); } catch { toast('Wissen is niet gelukt. Probeer het opnieuw.'); return false; }
       tab = 'week'; shownWeek = null;
+      P.forget().catch(console.error);
       render(); toast('Alles is gewist.');
       return true;
     },
@@ -1127,7 +1224,7 @@ function pickBackup() {
     if (S.due && !confirm(`Alles op ${S.sync ? 'beide telefoons' : 'deze telefoon'} vervangen door de kopie?`)) return;
     try {
       await inQueue(async () => {
-        const next = { ...copy.state, me: S.me, weightPrivate: S.weightPrivate, checkinsPrivate: S.checkinsPrivate, sync: structuredClone(S.sync) };
+        const next = { ...copy.state, me: S.me, weightPrivate: S.weightPrivate, checkinsPrivate: S.checkinsPrivate, remind: S.remind, sync: structuredClone(S.sync) };
         Y.mark(S, next);
         await db.replaceAll(next, copy.photos);
         S = next;
@@ -1176,6 +1273,7 @@ async function syncNow() {
     const result = await Y.syncOnce(store);
     if (result === 'vol' && syncError !== 'vol') toast('De online opslag is vol. Nieuwe wijzigingen gaan niet meer naar de andere telefoon. Haal wat foto’s uit het dagboek.');
     syncError = result === 'vol' ? 'vol' : '';
+    if (result !== 'weg' && S.remind && S.sync?.secret === secret) await P.publish(secret, R.reminders(S));
     if (result === 'weg' && S.sync?.secret === secret) {
       await unlink();
       toast('De koppeling is gestopt. Alles staat nog op deze telefoon.');
@@ -1187,7 +1285,7 @@ async function syncNow() {
   syncing = false;
   if (again) { again = false; syncSoon(); }
 }
-const unlink = () => store.commit(s => { s.sync = null; });
+const unlink = () => { P.forget().catch(console.error); return store.commit(s => { s.sync = null; s.remind = false; }); };
 setInterval(() => { if (!document.hidden) syncSoon(); }, 10000);
 addEventListener('online', () => syncSoon());
 document.addEventListener('visibilitychange', () => syncSoon());
@@ -1324,10 +1422,11 @@ function render() {
   const other = S.baby ? { week: 'baby', ween: 'baby' } : { baby: 'week', groei: 'week', weetjes: 'week' };
   tab = other[tab] ?? tab;
   cameFrom = other[cameFrom] ?? cameFrom;
-  const views = { baby: viewBaby, groei: viewGrowth, week: viewWeek, afspraken: viewAppointments, regelen: viewTasks, dagboek: viewDiary, ween: viewContractions, namen: viewNames, plan: viewPlan, koffer: viewBag, gezond: viewHealth, eten: viewFood, kaartjes: viewGuests, fotos: viewCredits, meer: viewMore, bellen: viewCall, weetjes: viewTips };
+  const views = { baby: viewBaby, groei: viewGrowth, week: viewWeek, afspraken: viewAppointments, regelen: viewTasks, dagboek: viewDiary, ween: viewContractions, namen: viewNames, plan: viewPlan, koffer: viewBag, gezond: viewHealth, eten: viewFood, kaartjes: viewGuests, fotos: viewCredits, meer: viewMore, bellen: viewCall, weetjes: viewTips, nood: viewCard };
   main.replaceChildren(...[views[tab]()].flat(Infinity).filter(Boolean));
   main.querySelectorAll('details').forEach(d => { d.open = opened.includes(foldKey(d)); });
   nav.replaceChildren(...tabs().map(([id, label]) => h('button', { 'aria-current': id === (isTab(tab) ? tab : cameFrom) ? 'page' : null, onclick: () => go(id) }, icon(id), label)));
+  if (S.sync) P.write(R.reminders(S)).catch(console.error);
   const strip = main.querySelector('.tape');
   if (strip) {
     const m = strip.querySelector('[aria-pressed="true"]');
@@ -1349,10 +1448,13 @@ document.addEventListener('visibilitychange', () => {
 
 try {
   S = Y.relearn({ ...L.emptyState(), ...(await db.loadState()) });
+  const asked = new URLSearchParams(location.search).get('open');
+  if (asked) { history.replaceState(null, '', './'); if (S.due && isTab(asked)) tab = asked; }
   render();
   syncSoon();
 } catch (e) {
   console.error(e);
   main.replaceChildren(h('p', { class: 'empty' }, 'De opslag op dit toestel is niet bereikbaar. Gebruik geen privévenster en open de app opnieuw.'));
 }
+navigator.serviceWorker?.addEventListener('message', e => { if (S.due && isTab(e.data?.open) && !document.querySelector('dialog')) go(e.data.open); });
 if ('serviceWorker' in navigator) watchUpdates().catch(console.error);

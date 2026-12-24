@@ -1,5 +1,10 @@
 // Nieuwste versie bovenaan. Het nummer moet gelijk zijn aan VERSION in sw.js.
 export const CHANGELOG = [
+  { version: '1.12', date: '2026-12-24', items: [
+    'Herinneringen: een melding de avond voor een afspraak, en als een taak bijna klaar moet zijn. Zet ze aan bij Meer.',
+    'Schrijf een vraag op zodra je eraan denkt. Ze komt vanzelf bij je volgende afspraak, en schuift door als je haar niet stelt.',
+    'Noodkaart: bloedgroep, allergieën, medicatie en nummers op één scherm. Je vindt ze bij Meer.',
+  ] },
   { version: '1.11', date: '2026-12-24', items: [
     'De app is opgeruimd: Week is korter en alles heeft een vaste plek, met iconen.',
     'Nieuw tabblad Meer: weeën, eten, klachten, babynamen, geboorteplan, koffer, kaartjes en de instellingen.',

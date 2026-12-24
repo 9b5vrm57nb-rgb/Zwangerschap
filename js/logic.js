@@ -63,6 +63,12 @@ const isDate = x => /^\d{4}-\d{2}-\d{2}$/.test(x) && !Number.isNaN(dayNumber(x))
 
 const isMinute = x => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(x);
 
+// De velden van de noodkaart: naam, vraag, soort veld.
+export const CARD = [
+  ['name', 'Naam'], ['born', 'Geboortedatum'], ['blood', 'Bloedgroep'], ['allergies', 'Allergieën'], ['meds', 'Medicatie'], ['medical', 'Medische info'],
+  ['hospital', 'Ziekenhuis'], ['doctor', 'Gynaecoloog of vroedvrouw'], ['contact', 'Contactpersoon'], ['contactPhone', 'Telefoon contactpersoon'],
+];
+
 export const emptyState = () => ({
   due: '', phone: '', callRule: '', appointments: [], tasks: [], done: {}, diary: [], contractions: [], running: null, sync: null,
   // me: wie deze telefoon gebruikt (a = zwanger, b = partner); blijft op dit toestel.
@@ -71,6 +77,10 @@ export const emptyState = () => ({
   plan: {}, bag: {}, bagItems: [],
   // Per datum. Privé: gaat niet naar de andere telefoon; die keuze blijft op dit toestel.
   weights: {}, checkins: {}, weightPrivate: false, checkinsPrivate: false,
+  // Losse vragen voor de eerstvolgende afspraak; done is het nummer van de afspraak waar ze gesteld zijn.
+  questions: [],
+  // Noodkaart. remind: er is minstens één telefoon met herinneringen.
+  card: null, remind: false,
   // Voor geboortekaartjes en doopsuiker.
   guests: [],
   // Na de geboorte. baby: { born, name, doctor }; logs: voeding, slaap, luier, temperatuur; growth per datum.
@@ -116,6 +126,9 @@ export function cleanState(s) {
     guests: list(s.guests).filter(g => str(g.name)).map(g => ({ id: str(g.id, 60), name: str(g.name, 200), address: str(g.address, 500), sugar: g.sugar > 0 ? g.sugar : 0, card: !!g.card, given: !!g.given })),
     growth: Object.fromEntries(Object.entries(isObj(s.growth) ? s.growth : {}).filter(([d, m]) => isDate(d) && isObj(m)).map(([d, m]) => [d,
       Object.fromEntries(['g', 'cm', 'hc'].filter(k => m[k] > 0).map(k => [k, m[k]]))])),
+    questions: list(s.questions).filter(q => str(q.text)).map(q => ({ id: str(q.id, 60), text: str(q.text, 500), done: str(q.done, 60) || false })),
+    card: isObj(s.card) ? Object.fromEntries(CARD.map(([k]) => [k, str(s.card[k], 500)])) : null,
+    remind: s.remind === true,
     bagItems: list(s.bagItems).map(i => ({ id: str(i.id, 60), title: str(i.title, 200), group: str(i.group, 20) })),
   };
 }

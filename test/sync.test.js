@@ -9,6 +9,8 @@ import * as F from '../js/food.js';
 import { icsFor } from '../js/calendar.js';
 import * as K from '../js/baby.js';
 import * as H from '../js/health.js';
+import * as R from '../js/reminders.js';
+import * as L from '../js/logic.js';
 import * as N from '../js/names.js';
 
 const phone = (t, extra) => { const s = { ...emptyState(), due: '2027-04-18', ...extra }; s.sync = Y.newLink(s, 'x', t); return s; };
@@ -183,4 +185,26 @@ test('klachten privé en gastenlijst', () => {
   assert.deepEqual([b.checkins, b.guests], [{}, [g]]);
   const c = Y.merge(a, rows(b, ['z:g'])).next;
   assert.ok(c.checkinsPrivate && c.checkins['2026-12-01']);
+});
+test('herinneringen, losse vragen en noodkaart', () => {
+  const now = new Date('2027-01-05T09:00').getTime(), local = r => new Date(r.at);
+  const q = { id: 'q1', text: 'Mag ik vliegen?', done: false };
+  const s = { ...emptyState(), due: '2027-04-18', questions: [q], appointments: [app('a', 'Echo'), { ...app('b', 'Echo'), when: '2027-01-12T10:30', place: 'UZ' }, { ...app('c', 'Later'), when: '2027-01-20T08:00' }] };
+  const list = R.reminders(s, now);
+  const b = list.find(r => r.id.startsWith('a:b'));
+  assert.deepEqual([b.title, b.body, local(b).getHours(), local(b).getDate()], ['Morgen: Echo', 'Om 10:30, UZ. Je hebt 1 vraag klaarstaan.', 18, 11]);
+  assert.equal(list.find(r => r.id.startsWith('a:c')).body, 'Om 08:00.');
+  assert.ok(!list.some(r => r.id.startsWith('a:a')), 'voorbije afspraak');
+  assert.ok(list.every((r, i) => r.at > now && (!i || r.at >= list[i - 1].at)));
+  assert.ok(!list.some(r => /Griep/.test(r.title + r.body)));
+  const rest = list.find(r => /Moederschapsrust/.test(r.title + r.body));
+  assert.equal(L.gestation(s.due, L.localISO(local(rest))).week, 31);
+  assert.ok(!R.reminders({ ...s, done: { moederschapsrust: true } }, now).some(r => /Moederschapsrust/.test(r.title + r.body)));
+  const baby = R.reminders({ ...s, baby: { born: '2027-01-04T10:00', name: '', doctor: '' } }, now);
+  assert.ok(baby.some(r => /aangeven/.test(r.title + r.body)) && !baby.some(r => /Kinderopvang/.test(r.title + r.body)));
+  const p = phone(1), card = Object.fromEntries(L.CARD.map(([k]) => [k, 'x']));
+  const a = edit(p, x => { x.questions = [q]; x.card = card; x.remind = true; }, 100);
+  const m = Y.merge(p, rows(a, ['q:q1', 'i', 'h'])).next;
+  assert.deepEqual([m.questions, m.card, m.remind], [[q], card, true]);
+  assert.equal(R.nextAppointment(s, '2027-01-12T09:00').id, 'b');
 });
