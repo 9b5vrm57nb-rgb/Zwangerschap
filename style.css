@@ -81,10 +81,9 @@ button { cursor: pointer; }
 .item .quiet { padding: 0; min-height: 2rem; }
 .wk { margin-left: .6rem; font-weight: 400; color: var(--soft); }
 .photo { display: block; width: 100%; max-height: 32rem; object-fit: contain; object-position: left; margin: .5rem 0; border-radius: .25rem; min-height: 4rem; }
-.checks label, .task label { display: flex; gap: .75rem; padding: .4rem 0; cursor: pointer; }
+.checks label { display: flex; gap: .75rem; padding: .4rem 0; cursor: pointer; }
 input[type=checkbox] { flex: none; width: 1.4rem; height: 1.4rem; margin: .1rem 0 0; accent-color: var(--ink); }
 .checks :checked + span { color: var(--soft); text-decoration: line-through; }
-.task > p, .task > button { margin-left: 2.15rem; }
 details { margin-top: 1.75rem; }
 summary { padding: .5rem 0; font-size: 1.25rem; font-weight: 700; cursor: pointer; }
 
@@ -186,3 +185,51 @@ nav button:focus-visible { outline-offset: -4px; }
 #toast { position: fixed; z-index: 3; inset: auto 1rem calc(5rem + env(safe-area-inset-bottom)); max-width: 30rem; margin: auto; padding: .8rem 1rem; border-radius: .5rem; background: var(--ink); color: var(--ground); visibility: hidden; opacity: 0; transition: opacity .15s; }
 #toast.on { visibility: visible; opacity: 1; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* Kaarten, rijen en iconen */
+.icon { width: 1.5rem; height: 1.5rem; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+h1 { font-size: 2rem; line-height: 1.1; }
+section { margin-top: 2rem; }
+section > h2, section > .row { margin-bottom: .6rem; }
+main h2 { font-size: 1.25rem; }
+.card, main .lines, main .names, main .bullets, main .items { padding: 0 1rem; background: var(--raised); border-radius: .9rem; }
+.card { padding: 1rem; }
+.card h3 { margin-top: 1.1rem; }
+.card .size { margin: 0; }
+main .lines > li:first-child, main .names > li:first-child, main .bullets > li:first-child, main .items > li:first-child { border-top: 0; }
+main .items { margin-top: .75rem; }
+.compare { margin: .6rem 0 0; }
+.compare li { border-radius: .6rem; background: none; }
+.compare img { border-radius: .6rem; }
+.compare span { padding: .4rem .1rem 0; }
+.weekhead { margin-bottom: .5rem; }
+.weekhead p { margin-top: .3rem; }
+.urgentline { margin-top: 1rem; }
+main .urgentline { background: var(--tape); color: var(--tape-ink); }
+.urgentline .line span { color: inherit; }
+main .line { position: relative; padding-right: 1.5rem; }
+main .line::after { content: ''; position: absolute; right: .25rem; top: 50%; width: .5rem; height: .5rem; margin-top: -.3rem; border: solid var(--soft); border-width: 2px 2px 0 0; transform: rotate(45deg); }
+main .urgentline .line::after { border-color: currentColor; }
+.pageline { display: grid; grid-template-columns: 1.5rem 1fr; column-gap: .9rem; align-items: center; line-height: 1.35; }
+.pageline .icon { grid-row: 1 / span 2; }
+.pageline > :not(.icon) { grid-column: 2; }
+.pageline span { font-size: .9375rem; }
+.back { display: inline-flex; align-items: center; gap: .15rem; min-height: 2.75rem; margin: -.75rem 0 .25rem -.4rem; padding: 0 .5rem 0 0; border: 0; background: none; font-weight: 600; }
+
+.task { display: flex; gap: .8rem; padding: 0; }
+.task > input { margin-top: .95rem; }
+.task details { flex: 1; min-width: 0; margin: 0; }
+.task summary { position: relative; padding: .8rem 1.5rem .8rem 0; font-size: 1.0625rem; font-weight: 400; line-height: 1.35; list-style: none; }
+.task summary::-webkit-details-marker { display: none; }
+.task summary::after { content: ''; position: absolute; right: .25rem; top: 1.15rem; width: .5rem; height: .5rem; border: solid var(--soft); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.task details[open] summary::after { top: 1.4rem; transform: rotate(225deg); }
+.task details > p { padding-bottom: .9rem; }
+.fold > p { margin-bottom: .5rem; }
+main > details > summary, section > details > summary { font-size: 1.125rem; }
+
+nav button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .1rem; flex: 1 1 0; min-width: 0; min-height: 3.9rem; border-top: 0; font-size: .8125rem; color: var(--soft); }
+nav [aria-current] { color: var(--ink); }
+nav [aria-current] .icon { fill: var(--tape); }
+.packrow { align-items: center; }
+.packrow .quiet { font-size: .9375rem; color: var(--soft); }
+main .top + .soft { margin-top: -.75rem; }

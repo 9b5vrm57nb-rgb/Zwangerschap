@@ -1,7 +1,7 @@
 // Verhoog VERSION bij elke wijziging en beschrijf die in js/changelog.js.
-const VERSION = 'zwanger-1.10';
+const VERSION = 'zwanger-1.11';
 const FILES = ['./', 'style.css', 'manifest.webmanifest', 'fonts/familjen.woff2',
-  'js/app.js', 'js/baby.js', 'js/birth.js', 'js/changelog.js', 'js/data.js', 'js/calendar.js', 'js/compare.js', 'js/credits.js', 'js/db.js', 'js/food.js', 'js/health.js', 'js/logic.js', 'js/names.js', 'js/sync.js', 'js/themes.js',
+  'js/app.js', 'js/baby.js', 'js/birth.js', 'js/changelog.js', 'js/data.js', 'js/calendar.js', 'js/compare.js', 'js/credits.js', 'js/db.js', 'js/food.js', 'js/health.js', 'js/icons.js', 'js/logic.js', 'js/names.js', 'js/sync.js', 'js/themes.js',
   'icons/180.png', 'icons/192.png', 'icons/512.png'];
 
 // Foto's bij de grootte van de baby. Eigen opslag, zodat ze niet bij elke versie opnieuw worden opgehaald.

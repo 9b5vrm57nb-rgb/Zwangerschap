@@ -1,5 +1,11 @@
 // Nieuwste versie bovenaan. Het nummer moet gelijk zijn aan VERSION in sw.js.
 export const CHANGELOG = [
+  { version: '1.11', date: '2026-12-24', items: [
+    'De app is opgeruimd: Week is korter en alles heeft een vaste plek, met iconen.',
+    'Nieuw tabblad Meer: weeën, eten, klachten, babynamen, geboorteplan, koffer, kaartjes en de instellingen.',
+    'Bij Regelen zie je eerst alleen de taken. Tik op een taak voor de uitleg.',
+    'Vanaf week 36 staat Weeën timen bovenaan bij Week.',
+  ] },
   { version: '1.10', date: '2026-12-24', items: [
     'Echte foto’s bij de grootte van de baby, in plaats van tekeningetjes. Ze werken ook zonder internet.',
   ] },

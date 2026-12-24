@@ -6,13 +6,13 @@ Een zwangerschapsapp voor twee, als webapp voor op het beginscherm. Zonder accou
 - **Afspraken**: controles en echo's, met vragenlijst en notities
 - **Regelen**: checklist voor België (uitgangspunt Vlaanderen), plus eigen taken
 - **Dagboek**: tekst en (buik)foto's
-- **Klachten en gewicht** (via Week): per dag, met alarmsignalen, grafiek en overzicht voor de raadpleging
-- **Mag ik dit eten?** en **Kaartjes en doopsuiker** (via Week)
-- **Babynamen** (via Week): los van elkaar kiezen, met een lijst van namen waar jullie allebei ja op zeiden
-- **Geboorteplan** en **Ziekenhuiskoffer** (via Week, Regelen en Weeën)
-- **Weeën**: timer, en wanneer je moet bellen
-- **Babyfase**: na de geboorte vervangen Vandaag (voeding, slaap, luiers, temperatuur) en Groei de tabbladen Week en Weeën
-- **Instellingen**: kleuren, datum, telefoonnummer, kopie maken of openen, alles wissen
+- **Klachten en gewicht** (via Meer): per dag, met alarmsignalen, grafiek en overzicht voor de raadpleging
+- **Mag ik dit eten?** en **Kaartjes en doopsuiker** (via Meer)
+- **Babynamen** (via Meer): los van elkaar kiezen, met een lijst van namen waar jullie allebei ja op zeiden
+- **Geboorteplan** en **Ziekenhuiskoffer** (via Meer, Regelen en Weeën)
+- **Weeën** (via Meer, vanaf week 36 ook bij Week): timer, en wanneer je moet bellen
+- **Babyfase**: na de geboorte vervangen Vandaag (voeding, slaap, luiers, temperatuur) het tabblad Week; Groei staat dan bij Meer
+- **Instellingen** (onderaan bij Meer): kleuren, datum, telefoonnummer, kopie maken of openen, alles wissen
 
 ## Gegevens
 
