@@ -3,6 +3,7 @@
 Een zwangerschapsapp voor twee, als webapp voor op het beginscherm. Zonder account, server, advertenties of tracking.
 
 - **Week**: hoe ver je bent, met informatie per week op het lintmeter en vergelijkingen op grootte
+- **De baby in 3D** (bij Week): eigen modellen, gemaakt met `tools/baby3d` (Python met numpy, scikit-image, scipy en fast-simplification: `python3 stages.py`)
 - **Afspraken**: controles en echo's, met vragenlijst en notities
 - **Regelen**: checklist voor België (uitgangspunt Vlaanderen), plus eigen taken
 - **Dagboek**: tekst en (buik)foto's

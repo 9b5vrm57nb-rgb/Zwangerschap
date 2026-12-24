@@ -1,5 +1,8 @@
 // Nieuwste versie bovenaan. Het nummer moet gelijk zijn aan VERSION in sw.js.
 export const CHANGELOG = [
+  { version: '1.13', date: '2026-12-24', items: [
+    'De baby in 3D: zie bij elke week hoe de baby er ongeveer uitziet. Draai met je vinger, of tik op Groot bekijken om in te zoomen.',
+  ] },
   { version: '1.12', date: '2026-12-24', items: [
     'Herinneringen: een melding de avond voor een afspraak, en als een taak bijna klaar moet zijn. Zet ze aan bij Meer.',
     'Schrijf een vraag op zodra je eraan denkt. Ze komt vanzelf bij je volgende afspraak, en schuift door als je haar niet stelt.',
