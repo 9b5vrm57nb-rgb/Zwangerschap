@@ -89,11 +89,13 @@ test('elke vergelijking heeft een kleine foto en een bronvermelding', () => {
 test('3D-modellen', async () => {
   const { MODELS, modelFor } = await import('../js/womb.js');
   assert.deepEqual([modelFor(4), modelFor(5), modelFor(23), modelFor(42)], [null, 5, 24, 40]);
+  assert.ok(statSync(new URL('../modellen/wand.webp', import.meta.url)).size > 2000);
   for (const m of MODELS) {
     const b = gunzipSync(readFileSync(new URL(`../modellen/${m}.bin`, import.meta.url)));
     const points = b.readUInt32LE(4), faces = b.readUInt32LE(8), pad = n => n + ((4 - (n % 4)) % 4);
-    assert.equal(b.toString('latin1', 0, 4), 'BABY');
+    assert.equal(b.toString('latin1', 0, 4), 'BAB2');
     assert.ok(points < 65536);
     assert.equal(b.length, pad(16 + points * 6) + points * 8 + faces * 6, `model ${m}`);
+    for (const f of [`${m}.webp`, `${m}n.webp`]) assert.equal(readFileSync(new URL(`../modellen/${f}`, import.meta.url)).toString('latin1', 8, 12), 'WEBP', f);
   }
 });

@@ -1479,4 +1479,4 @@ try {
 }
 navigator.serviceWorker?.addEventListener('message', e => { if (S.due && isTab(e.data?.open) && !document.querySelector('dialog')) go(e.data.open); });
 if ('serviceWorker' in navigator) watchUpdates().catch(console.error);
-setTimeout(() => { if (S.due && !S.baby) W.prefetch().catch(console.warn); }, 8000);
+setTimeout(() => { if (S.due && !S.baby) W.prefetch(now().week).catch(console.warn); }, 8000);

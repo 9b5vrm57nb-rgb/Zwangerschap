@@ -1,5 +1,5 @@
 // Verhoog VERSION bij elke wijziging en beschrijf die in js/changelog.js.
-const VERSION = 'zwanger-1.13';
+const VERSION = 'zwanger-1.14';
 const FILES = ['./', 'style.css', 'manifest.webmanifest', 'fonts/familjen.woff2',
   'js/app.js', 'js/baby.js', 'js/birth.js', 'js/changelog.js', 'js/data.js', 'js/calendar.js', 'js/compare.js', 'js/credits.js', 'js/db.js', 'js/food.js', 'js/health.js', 'js/icons.js', 'js/logic.js', 'js/names.js', 'js/push.js', 'js/reminders.js', 'js/sync.js', 'js/themes.js', 'js/womb.js',
   'icons/180.png', 'icons/192.png', 'icons/512.png'];
@@ -8,7 +8,7 @@ const FILES = ['./', 'style.css', 'manifest.webmanifest', 'fonts/familjen.woff2'
 // Vervang je foto's, verhoog dan het nummer.
 const PHOTOS = 'zwanger-fotos-1';
 // 3D-modellen: opgehaald zodra ze nodig zijn, daarna bewaard.
-const MODELS = 'zwanger-3d-1';
+const MODELS = 'zwanger-3d-2';
 const PHOTO_FILES = [];
 for (let w = 4; w <= 40; w++) for (const c of 'abc') PHOTO_FILES.push(`photos/${w}${c}.jpg`);
 async function getPhotos() {

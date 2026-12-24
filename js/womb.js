@@ -1,73 +1,112 @@
-/* De baby in 3D. De modellen zijn zelf geboetseerd met tools/baby3d en staan in modellen/<week>.bin (gzip):
-   'BABY', aantal punten, aantal driehoeken, schaal, dan plaats (int16), richting (int8), kleur met schaduw (uint8), driehoeken (uint16). */
+/* De baby in 3D. De modellen zijn zelf geboetseerd en belicht met tools/baby3d (Python en Blender). Per periode:
+   modellen/<week>.bin   gzip: 'BAB2', aantal punten, aantal driehoeken, schaal, dan plaats (int16), richting (int8), plaats in de textuur (uint16), driehoeken (uint16)
+   modellen/<week>.webp  huid met het licht erin (wortel van de lichtsterkte, bereik tot 2,2)
+   modellen/<week>n.webp richting van het oppervlak, voor de glans
+   modellen/wand.webp    de baarmoeder rondom */
 export const MODELS = [5, 6, 7, 8, 10, 12, 14, 17, 20, 24, 28, 32, 36, 40];
 export const modelFor = week => (week < 5 ? null : MODELS.reduce((a, b) => (Math.abs(b - week) < Math.abs(a - week) ? b : a)));
 
-const VERTEX = `attribute vec3 p, n; attribute vec4 c; uniform mat3 turn; uniform vec3 view; varying vec3 N, P; varying vec4 C;
-void main() { P = turn * p; P.y += view.z; N = turn * n; C = c; float w = 3.6 - P.z; gl_Position = vec4(P.xy * view.xy, -P.z * .2 * w, w); }`;
-const FRAGMENT = `precision highp float; varying vec3 N, P; varying vec4 C;
-void main() {
-  vec3 n = normalize(N), e = normalize(vec3(0., 0., 3.6) - P), a = C.rgb * C.rgb; float ao = C.a;
-  vec3 L = normalize(vec3(-.45, .75, .65)), K = normalize(vec3(.8, -.1, .35)), B = normalize(vec3(.3, .5, -.9));
-  vec3 soft = vec3(.55, .28, .22), wrap = clamp((vec3(dot(n, L)) + soft) / (1. + soft), 0., 1.);
-  vec3 c = a * (wrap * vec3(1.25, 1.12, 1.02) * mix(.55, 1., ao) + vec3(.34, .17, .20) * (dot(n, K) * .5 + .5) * ao + vec3(.16, .12, .17) * ao);
-  c += vec3(1., .42, .36) * pow(1. - max(dot(n, e), 0.), 3.) * (.25 + .5 * max(dot(n, B) + .3, 0.)) * mix(.4, 1., ao);
-  float s = max(dot(n, normalize(L + e)), 0.); c += vec3(1., .93, .88) * (pow(s, 38.) * .13 + pow(s, 9.) * .05) * ao;
-  gl_FragColor = vec4(sqrt(c / (1. + c * .12)), 1.);
+// Kleurbehandeling zoals in film (benadering van AgX): felle plekken worden zacht in plaats van knallend.
+const TONE = `vec3 tone(vec3 c) {
+  c = mat3(.842479, .0423282, .0423756, .0784336, .878469, .0784336, .0792237, .0791661, .879143) * (c * 1.75);
+  c = clamp((log2(max(c, 1e-6)) + 12.47393) / 16.5, 0., 1.); vec3 x = c * c, y = x * x;
+  c = 15.5 * y * x - 40.14 * y * c + 31.96 * y - 6.868 * x * c + .4298 * x + .1191 * c - .00232;
+  c = pow(max(c, 0.), vec3(1.5)); float l = dot(c, vec3(.2126, .7152, .0722)); c = l + (c - l) * 1.22;
+  return clamp(mat3(1.19688, -.0528969, -.0529716, -.0980209, 1.1519, -.0980434, -.0990297, -.0989612, 1.15107) * c, 0., 1.);
 }`;
+const VERTEX = `attribute vec3 p, n; attribute vec2 t; uniform mat3 turn, base; uniform vec3 view; varying vec2 T; varying vec3 P, N;
+void main() { vec3 q = turn * (base * p); q.y += view.z; P = q; N = n; T = t; float w = 2.95 - q.z; gl_Position = vec4(q.xy * view.xy, -q.z * .25 * w, w); }`;
+const FRAGMENT = `precision highp float; varying vec2 T; varying vec3 P, N; uniform sampler2D skin, bumps; uniform mat3 turn, base; ${TONE}
+vec3 shine(vec3 l, vec3 n, vec3 e, vec3 k) {
+  l = turn * normalize(l); float q = max(dot(n, normalize(l + e)), 0.);
+  return k * smoothstep(-.05, .35, dot(n, l)) * (pow(q, 70.) * .34 + pow(q, 16.) * .07);
+}
+void main() {
+  vec3 a = texture2D(skin, T).rgb; a = a * a * 2.2;
+  vec3 fine = texture2D(bumps, T).rgb * 2. - 1., n = normalize(turn * (base * normalize(mix(normalize(N), normalize(fine), .8)))), e = normalize(vec3(0., 0., 2.95) - P);
+  a += shine(vec3(-1.2, 2.2, 1.5), n, e, vec3(1., .9, .82)) + shine(vec3(2.1, .8, -1.), n, e, vec3(.9, .5, .36)) + shine(vec3(-2., -.2, -1.2), n, e, vec3(.7, .35, .28));
+  a += vec3(.154, .056, .042) * pow(1. - max(dot(n, e), 0.), 4.);
+  gl_FragColor = vec4(tone(a), 1.);
+}`;
+const WALL_VERTEX = `attribute vec2 p; varying vec2 q; void main() { q = p; gl_Position = vec4(p, .999, 1.); }`;
+const WALL_FRAGMENT = `precision highp float; varying vec2 q; uniform sampler2D wall; uniform mat3 turn; uniform vec2 wide; ${TONE}
+void main() {
+  vec3 d = normalize(vec3(q * wide, -1.)) * turn, a = texture2D(wall, vec2(atan(d.x, -d.z) / 6.2831853 + .5, .5 - asin(clamp(d.y, -1., 1.)) / 3.14159265)).rgb;
+  gl_FragColor = vec4(tone(a * a * .17 * (1. - .33 * dot(q, q))), 1.);
+}`;
+// Matrices per rij. BASE: van Blender (z omhoog) naar het scherm, met de stand waarin het licht is berekend.
+const times = (a, b) => a.map((_, i) => { const r = Math.floor(i / 3) * 3, c = i % 3; return a[r] * b[c] + a[r + 1] * b[3 + c] + a[r + 2] * b[6 + c]; });
+const columns = m => [m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]];
+const about = { z: a => [Math.cos(a), -Math.sin(a), 0, Math.sin(a), Math.cos(a), 0, 0, 0, 1], y: a => [Math.cos(a), 0, Math.sin(a), 0, 1, 0, -Math.sin(a), 0, Math.cos(a)], x: a => [1, 0, 0, 0, Math.cos(a), -Math.sin(a), 0, Math.sin(a), Math.cos(a)] };
+const BASE = times([1, 0, 0, 0, 0, 1, 0, -1, 0], times(about.z(-.75), about.y(-.2)));
 
-let canvas, gl, program, buffers, count = 0, shown = null, wanted = null, frame = 0, last = 0;
-let yaw = -.6, pitch = 0, spin = 0, zoom = 1, held = false, touched = 0, reach = 1;
+let canvas, gl, program, wall, buffers, textures, wallReady = false, count = 0, shown = null, wanted = null, frame = 0, last = 0;
+let yaw = .1, pitch = 0, spin = 0, zoom = 1, held = false, touched = 0, reach = 1;
 const still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)') ?? { matches: false };
 const pointers = new Map();
 
 export const possible = () => 'DecompressionStream' in window && 'WebGLRenderingContext' in window;
 
-function start() {
-  gl = canvas.getContext('webgl', { antialias: true, alpha: true, premultipliedAlpha: true });
-  if (!gl) return false;
-  program = gl.createProgram();
-  for (const [type, text] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]]) {
+function build(vertex, fragment) {
+  const p = gl.createProgram();
+  for (const [type, text] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
     const s = gl.createShader(type);
-    gl.shaderSource(s, text); gl.compileShader(s); gl.attachShader(program, s);
+    gl.shaderSource(s, text); gl.compileShader(s); gl.attachShader(p, s);
   }
-  gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return false;
-  gl.useProgram(program);
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`Beeld: ${gl.getProgramInfoLog(p)}`);
+  return p;
+}
+function start() {
+  gl = canvas.getContext('webgl', { antialias: true, alpha: true });
+  if (!gl) return false;
+  try { program = build(VERTEX, FRAGMENT); wall = build(WALL_VERTEX, WALL_FRAGMENT); } catch (e) { console.warn(e.message); return false; }
+  buffers = [0, 1, 2, 3, 4].map(() => gl.createBuffer());
+  textures = [0, 1, 2].map(() => gl.createTexture());
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffers[4]);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   gl.enable(gl.DEPTH_TEST);
-  buffers = [0, 1, 2, 3].map(() => gl.createBuffer());
+  wallReady = false;
+  picture('modellen/wand.webp').then(i => { paint(2, i); wallReady = true; wake(); }).catch(e => console.warn(e.message));
   return true;
+}
+const get = async url => { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); return r; };
+async function picture(url) {
+  const blob = await (await get(url)).blob();
+  return createImageBitmap(blob, { colorSpaceConversion: 'none' }).catch(() => createImageBitmap(blob));
+}
+function paint(unit, image) {
+  gl.activeTexture(gl.TEXTURE0 + unit);
+  gl.bindTexture(gl.TEXTURE_2D, textures[unit]);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, image);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, unit === 2 ? gl.LINEAR : gl.LINEAR_MIPMAP_LINEAR);
+  if (unit < 2) gl.generateMipmap(gl.TEXTURE_2D);
+  else gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 }
 async function load(week) {
   wanted = week;
   if (shown === week) return;
   canvas.classList.add('loading');
   try {
-    const r = await fetch(`modellen/${week}.bin`);
-    if (!r.ok) throw new Error(`Model ${week}: ${r.status}`);
-    const b = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    const [b, skin, bumps] = await Promise.all([
+      get(`modellen/${week}.bin`).then(r => new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()),
+      picture(`modellen/${week}.webp`), picture(`modellen/${week}n.webp`)]);
     if (wanted !== week) return;
     const d = new DataView(b), points = d.getUint32(4, true), faces = d.getUint32(8, true);
-    if (d.getUint32(0) !== 0x42414259) throw new Error('Geen model');
+    if (d.getUint32(0) !== 0x42414232) throw new Error('Geen model');
     let at = 16;
-    const attribute = (i, name, size, type, bytes, step, norm = true) => {
-      gl.bindBuffer(gl.ARRAY_BUFFER, buffers[i]);
-      gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(b, at, bytes), gl.STATIC_DRAW);
-      const l = gl.getAttribLocation(program, name);
-      gl.enableVertexAttribArray(l);
-      gl.vertexAttribPointer(l, size, type, norm, step, 0);
+    const fill = (i, bytes, target = gl.ARRAY_BUFFER) => {
+      gl.bindBuffer(target, buffers[i]);
+      gl.bufferData(target, new Uint8Array(b, at, bytes), gl.STATIC_DRAW);
       at += bytes; at += (4 - (at % 4)) % 4;
     };
-    // De verste afstand tot de draaias bepaalt hoe groot de baby in beeld past.
+    // De verste afstand tot de draaias (z in Blender) bepaalt hoe groot de baby in beeld past.
     const pos = new Int16Array(b, at, points * 3);
     reach = 0;
-    for (let i = 0; i < pos.length; i += 3) reach = Math.max(reach, Math.hypot(pos[i], pos[i + 2]) / 32767);
-    attribute(0, 'p', 3, gl.SHORT, points * 6, 0);
-    attribute(1, 'n', 3, gl.BYTE, points * 4, 4);
-    attribute(2, 'c', 4, gl.UNSIGNED_BYTE, points * 4, 0);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffers[3]);
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint8Array(b, at, faces * 6), gl.STATIC_DRAW);
-    if (!touched) yaw = week < 8 ? -.25 : -.6; // een embryo zie je het best van opzij
+    for (let i = 0; i < pos.length; i += 3) reach = Math.max(reach, Math.hypot(pos[i], pos[i + 1]) / 32767);
+    fill(0, points * 6); fill(1, points * 4); fill(2, points * 4); fill(3, faces * 6, gl.ELEMENT_ARRAY_BUFFER);
+    paint(0, skin); paint(1, bumps);
+    if (!touched) yaw = week < 8 ? .55 : .1; // een embryo zie je het best van opzij
     count = faces * 3; shown = week;
     canvas.classList.remove('loading', 'failed');
     wake();
@@ -76,6 +115,13 @@ async function load(week) {
     if (wanted === week) { canvas.classList.remove('loading'); canvas.classList.add('failed'); count = 0; shown = null; wake(); }
   }
 }
+function attribute(p, name, i, size, type) {
+  const l = gl.getAttribLocation(p, name);
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffers[i]);
+  gl.enableVertexAttribArray(l);
+  gl.vertexAttribPointer(l, size, type, type !== gl.FLOAT, 0, 0);
+}
+const uniform = (p, kind, name, ...v) => gl[`uniform${kind}`](gl.getUniformLocation(p, name), ...v);
 function draw(t) {
   frame = 0;
   if (!canvas.isConnected || document.hidden) return;
@@ -90,14 +136,27 @@ function draw(t) {
     gl.viewport(0, 0, w, h);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    // De baby hangt stil in het licht; wij draaien eromheen, met de wand erbij.
+    const turn = times(about.x(pitch), about.y(yaw)), rows = columns(turn);
+    const fit = Math.min(2.6, 2.35 * (w / h) / Math.min(1, reach + .1)) * zoom, x = fit * h / w;
+    if (wallReady) {
+      gl.useProgram(wall);
+      gl.disable(gl.DEPTH_TEST);
+      attribute(wall, 'p', 4, 2, gl.FLOAT);
+      uniform(wall, 'Matrix3fv', 'turn', false, rows);
+      uniform(wall, '2f', 'wide', 1.3 / x, 1.3 / fit);
+      uniform(wall, '1i', 'wall', 2);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.enable(gl.DEPTH_TEST);
+    }
     if (count) {
-      // Iets achterover, zodat de baby lijkt te zweven; dan draaien en kantelen.
-      const c = Math.cos(yaw), s = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), lean = .2, cl = Math.cos(lean), sl = Math.sin(lean);
-      const m = [[c * cl, -c * sl, s], [sl, cl, 0], [-s * cl, s * sl, c]];
-      const r = [m[0], m[1].map((x, i) => cp * x - sp * m[2][i]), m[1].map((x, i) => sp * x + cp * m[2][i])];
-      gl.uniformMatrix3fv(gl.getUniformLocation(program, 'turn'), false, [0, 1, 2].flatMap(i => [r[0][i], r[1][i], r[2][i]]));
-      const fit = Math.min(3.05, 2.9 * (w / h) / Math.min(1, reach + .12)) * zoom;
-      gl.uniform3f(gl.getUniformLocation(program, 'view'), fit * h / w, fit, still.matches ? 0 : Math.sin(t / 1700) * .012);
+      gl.useProgram(program);
+      attribute(program, 'p', 0, 3, gl.SHORT); attribute(program, 'n', 1, 4, gl.BYTE); attribute(program, 't', 2, 2, gl.UNSIGNED_SHORT);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffers[3]);
+      uniform(program, 'Matrix3fv', 'turn', false, rows);
+      uniform(program, 'Matrix3fv', 'base', false, columns(BASE));
+      uniform(program, '3f', 'view', x, fit, still.matches ? 0 : Math.sin(t / 1700) * .012);
+      uniform(program, '1i', 'skin', 0); uniform(program, '1i', 'bumps', 1);
       gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0);
     }
   }
@@ -163,9 +222,10 @@ export function babyCanvas(week, big = false) {
   return canvas;
 }
 
-// Alle modellen klaarzetten voor gebruik zonder internet, rustig op de achtergrond (samen ongeveer 4 MB).
-export async function prefetch() {
+// Dit model en de volgende twee klaarzetten voor gebruik zonder internet (elk ongeveer 700 kB).
+export async function prefetch(week) {
   if (!possible() || navigator.connection?.saveData || !navigator.serviceWorker?.controller) return;
-  const have = new Set((await (await caches.open('zwanger-3d-1')).keys()).map(r => new URL(r.url).pathname.split('/').pop()));
-  for (const m of MODELS) if (!have.has(`${m}.bin`)) await (await fetch(`modellen/${m}.bin`)).arrayBuffer();
+  const i = MODELS.indexOf(modelFor(week) ?? MODELS[0]);
+  const have = new Set((await (await caches.open('zwanger-3d-2')).keys()).map(r => new URL(r.url).pathname.split('/').pop()));
+  for (const m of MODELS.slice(i, i + 3)) for (const f of [`${m}.bin`, `${m}.webp`, `${m}n.webp`]) if (!have.has(f)) await (await fetch(`modellen/${f}`)).arrayBuffer();
 }
