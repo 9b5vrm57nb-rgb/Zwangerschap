@@ -32,7 +32,7 @@ export const COMPARE = {
   31: ['een bos snijbiet', 'een kip', 'een reuzenpaasei'],
   32: ['een grote tros bananen', 'een dwergpinguïn', 'een groot kerstbrood'],
   33: ['een knolselder met loof', 'een ekster', 'een chocoladefontein'],
-  34: ['een lange watermeloen', 'een kraai', 'een grote zak popcorn'],
+  34: ['een lange watermeloen', 'een kraai', 'een grote emmer popcorn'],
   35: ['een prei', 'een kat, zonder staart', 'een bakplaat vol koekjes'],
   36: ['een lange witte radijs', 'een slechtvalk', 'een kerstsok vol snoep'],
   37: ['een palmkool', 'een kleine teckel', 'een kleine piñata'],
