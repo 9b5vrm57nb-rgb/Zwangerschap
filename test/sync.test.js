@@ -168,6 +168,10 @@ test('eten zoeken', () => {
   for (const q of ['feta', 'brie', 'mozzarella']) assert.equal(F.searchFood(q)[0].verdict, 'nee');
   assert.deepEqual(F.searchFood('sushi').map(f => f.verdict).sort(), ['nee', 'op']);
   assert.equal(F.searchFood('baksteen').length, 0);
+  assert.ok(F.searchFood('ham').every(f => !/Champ|Alcohol/.test(f.name)) && F.searchFood('ham').length >= 2);
+  const says = (q, n) => F.searchFood(q).find(f => f.name.startsWith(n))?.verdict;
+  assert.deepEqual([says('hesp', 'Kookham'), says('makreel', 'Gerookte'), says('kip curry', 'Kipcurry'), says('salami', 'Salami'), says('sla', 'Voorgesneden sla'), says('smeerkaas', 'Smeltkaas'), says('tonijn', 'Tonijn uit blik'), says('cola', 'Cola')],
+    ['nee', 'nee', 'nee', 'nee', 'nee', 'ja', 'op', 'op']);
   assert.ok(F.searchFood('', 'nee').every(f => f.verdict === 'nee'));
 });
 test('agendabestand', () => {

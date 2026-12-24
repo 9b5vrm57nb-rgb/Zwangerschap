@@ -1,5 +1,10 @@
 // Nieuwste versie bovenaan. Het nummer moet gelijk zijn aan VERSION in sw.js.
 export const CHANGELOG = [
+  { version: '1.16', date: '2026-12-24', items: [
+    'Mag ik dit eten? is nagekeken en aangevuld met het advies van het FAVV, UZA, UZ Leuven en Gezond Leven.',
+    'Strenger: kookham, droge ham en salami, kipcurry en gerookte makreel staan nu bij Liever niet.',
+    'Nieuw: onder meer voorgesneden sla en meloen, champignons, falafel, vegetarisch beleg, restjes en tonijn uit blik.',
+  ] },
   { version: '1.15', date: '2026-12-24', items: [
     'De baby in 3D is weer weg. De foto’s om de grootte te vergelijken blijven.',
   ] },

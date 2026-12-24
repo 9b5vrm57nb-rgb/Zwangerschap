@@ -577,7 +577,7 @@ function viewFood() {
     h('div', { class: 'field search' }, input),
     h('div', { class: 'choices', role: 'group', 'aria-label': 'Filter' }, choices),
     results,
-    h('p', { class: 'fine' }, 'Bronnen geven soms verschillend advies; hier staat dan het strengste. Heb je zwangerschapsdiabetes of een ander dieet, volg dan je arts. Iets verkeerds gegeten? Meestal gebeurt er niets, maar bel je arts bij koorts of als je je ziek voelt. Bronnen: ',
+    h('p', { class: 'fine' }, 'Bronnen geven soms verschillend advies; hier staat dan het strengste. Heb je zwangerschapsdiabetes of een ander dieet, volg dan je arts. Iets verkeerds gegeten? Meestal gebeurt er niets, maar bel je arts bij koorts of als je je ziek voelt. ', `Nagekeken op ${longDate(F.FOOD_CHECKED)}. Bronnen: `,
       F.FOOD_SOURCES.map(([name, url], i) => [i > 0 && ', ', h('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, name)]), '.'),
   ];
 }

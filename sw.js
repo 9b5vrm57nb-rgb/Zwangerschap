@@ -1,5 +1,5 @@
 // Verhoog VERSION bij elke wijziging en beschrijf die in js/changelog.js.
-const VERSION = 'zwanger-1.15';
+const VERSION = 'zwanger-1.16';
 const FILES = ['./', 'style.css', 'manifest.webmanifest', 'fonts/familjen.woff2',
   'js/app.js', 'js/baby.js', 'js/birth.js', 'js/changelog.js', 'js/data.js', 'js/calendar.js', 'js/compare.js', 'js/credits.js', 'js/db.js', 'js/food.js', 'js/health.js', 'js/icons.js', 'js/logic.js', 'js/names.js', 'js/push.js', 'js/reminders.js', 'js/sync.js', 'js/themes.js',
   'icons/180.png', 'icons/192.png', 'icons/512.png'];
