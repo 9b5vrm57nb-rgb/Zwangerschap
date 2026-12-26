@@ -10,6 +10,9 @@ import { icsFor } from '../js/calendar.js';
 import * as K from '../js/baby.js';
 import * as H from '../js/health.js';
 import * as R from '../js/reminders.js';
+import * as M from '../js/meds.js';
+import { partnerTip } from '../js/partner.js';
+import { wrap, pdf } from '../js/book.js';
 import * as L from '../js/logic.js';
 import * as N from '../js/names.js';
 
@@ -211,4 +214,35 @@ test('herinneringen, losse vragen en noodkaart', () => {
   const m = Y.merge(p, rows(a, ['q:q1', 'i', 'h'])).next;
   assert.deepEqual([m.questions, m.card, m.remind], [[q], card, true]);
   assert.equal(R.nextAppointment(s, '2027-01-12T09:00').id, 'b');
+});
+test('medicatie en het voelen van de baby', () => {
+  const med = { id: 'd', name: 'Vitamine D', dose: '1 pil', since: '2027-01-05', times: ['08:00', '20:00'] }, iron = { ...med, id: 'i', name: 'IJzer', times: ['08:00'] };
+  const p = phone(1), now = new Date('2027-01-05T07:00').getTime();
+  const a = edit(p, x => { x.meds = [med, iron]; x.taken[M.takenKey('2027-01-05', 'd', '08:00')] = true; x.moves = [now, now + 60000, now + 7200000]; x.profile = { toxo: 'nee', diabetes: true }; }, 100);
+  const keys = Object.keys(Y.flatten(a)).filter(k => /^(j|u|o):|^f$/.test(k));
+  assert.equal(keys.length, 7);
+  const b = Y.merge(p, rows(a, keys)).next;
+  assert.deepEqual([b.meds.map(m => m.id).sort(), b.taken, b.moves, b.profile], [['d', 'i'], a.taken, a.moves, a.profile]);
+  assert.deepEqual(M.dosesOn(b, '2027-01-04'), []);
+  assert.deepEqual(M.dosesOn(b, '2027-01-05').map(d => [d.time, d.med.name, d.done]), [['08:00', 'IJzer', false], ['08:00', 'Vitamine D', true], ['20:00', 'Vitamine D', false]]);
+  const list = M.medReminders(b, now);
+  assert.equal(list.length, 60); assert.equal(list[0].body, 'IJzer.'); assert.equal(list[2].body, 'IJzer en Vitamine D.');
+  assert.deepEqual(M.moments(b.moves).map(m => m.n), [2, 1]);
+  assert.equal(M.pattern(b.moves, now + 8000000), null);
+  const day = 86400000, many = [0, 1, 2].map(i => now + i * day);
+  assert.deepEqual([M.pattern(many, now + 3 * day).days, M.pattern(many, now + 3 * day).counts[2]], [3, 3]);
+});
+test('voedingslijst op maat, partner en boekje', () => {
+  const says = (q, p) => F.searchFood(q, '', p)[0];
+  assert.equal(says('chocolade').verdict, 'ja'); assert.equal(says('chocolade', { diabetes: true }).verdict, 'nee');
+  assert.equal(says('carpaccio', { toxo: 'ja' }).verdict, 'nee'); assert.equal(says('carpaccio', { toxo: 'nee' }).notes.length, 1); assert.equal(says('carpaccio').notes.length, 0);
+  const tagged = F.FOODS.filter(f => F.forProfile(f, { toxo: 'nee', diabetes: true }).notes.length).length;
+  assert.equal(tagged, 10 + 8 - 1, 'elke naam in de extra uitleg bestaat; Fruit staat in beide');
+  for (let w = 4; w <= 42; w++) assert.ok(partnerTip(w)?.length > 20, String(w));
+  assert.deepEqual(wrap(t => t.length, 'een twee drie\n\nvier abcdefghijkl', 8), ['een twee', 'drie', '', 'vier', 'abcdefgh', 'ijkl']);
+  const { chunks, size } = pdf([new Uint8Array(5), new Uint8Array(7)]), all = Buffer.concat(chunks.map(c => Buffer.from(c)));
+  assert.equal(all.length, size);
+  const text = all.toString('latin1'), xref = Number(text.match(/startxref\n(\d+)/)[1]);
+  assert.equal(text.slice(xref, xref + 4), 'xref');
+  text.slice(xref).match(/\d{10} 00000 n/g).forEach((l, i) => assert.ok(text.slice(Number(l.slice(0, 10))).startsWith(`${i + 1} 0 obj`)));
 });

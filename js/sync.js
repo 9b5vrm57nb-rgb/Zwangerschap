@@ -34,6 +34,10 @@ export function flatten(s) {
   s.questions.forEach(q => { r[`q:${q.id}`] = q; });
   if (s.card) r.i = s.card;
   if (s.remind) r.h = true;
+  if (s.profile.toxo || s.profile.diabetes) r.f = s.profile;
+  s.meds.forEach(m => { r[`j:${m.id}`] = m; });
+  Object.keys(s.taken).forEach(k => { r[`u:${k}`] = true; });
+  s.moves.forEach(t => { r[`o:${t}`] = t; });
   s.bagItems.forEach(i => { r[`ke:${i.id}`] = i; });
   return r;
 }
@@ -43,7 +47,7 @@ function unflatten(r) {
   return cleanState({
     ...r.s, running: r.r, appointments: of('a:'), tasks: of('t:'), contractions: of('c:'), diary: of('d:'),
     done: map('v:'), ownNames: of('e:'), votes: { a: map('na:'), b: map('nb:') },
-    plan: map('g:'), bag: map('k:'), bagItems: of('ke:'), baby: r.b, guests: of('z:'), logs: of('l:'), growth: map('m:'), weights: map('w:'), checkins: map('y:'), questions: of('q:'), card: r.i, remind: r.h,
+    plan: map('g:'), bag: map('k:'), bagItems: of('ke:'), baby: r.b, guests: of('z:'), logs: of('l:'), growth: map('m:'), weights: map('w:'), checkins: map('y:'), questions: of('q:'), card: r.i, remind: r.h, profile: r.f, meds: of('j:'), taken: map('u:'), moves: of('o:'),
   });
 }
 
@@ -57,7 +61,7 @@ export function mark(prev, next, now = Date.now()) {
 }
 /* Verhoog KINDS als er een nieuw soort regel bijkomt. Een oudere app heeft die regels wel gezien maar
    weggegooid; na het bijwerken vergeet hij dat en haalt hij alles opnieuw op, zonder iets te wissen. */
-const KINDS = 7;
+const KINDS = 8;
 export function relearn(state) {
   if (!state.sync || state.sync.kinds === KINDS) return state;
   const have = flatten(state), sync = structuredClone(state.sync);

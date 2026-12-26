@@ -66,7 +66,7 @@ const isMinute = x => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/
 // De velden van de noodkaart: naam, vraag, soort veld.
 export const CARD = [
   ['name', 'Naam'], ['born', 'Geboortedatum'], ['blood', 'Bloedgroep'], ['allergies', 'Allergieën'], ['meds', 'Medicatie'], ['medical', 'Medische info'],
-  ['hospital', 'Ziekenhuis'], ['doctor', 'Gynaecoloog of vroedvrouw'], ['contact', 'Contactpersoon'], ['contactPhone', 'Telefoon contactpersoon'],
+  ['hospital', 'Ziekenhuis'], ['address', 'Adres van het ziekenhuis'], ['doctor', 'Gynaecoloog of vroedvrouw'], ['contact', 'Contactpersoon'], ['contactPhone', 'Telefoon contactpersoon'],
 ];
 
 export const emptyState = () => ({
@@ -79,6 +79,8 @@ export const emptyState = () => ({
   weights: {}, checkins: {}, weightPrivate: false, checkinsPrivate: false,
   // Losse vragen voor de eerstvolgende afspraak; done is het nummer van de afspraak waar ze gesteld zijn.
   questions: [],
+  // profile: past de voedingslijst aan. meds: medicatie met tijden; taken: 'datum|nummer|tijd'. moves: tijdstippen waarop de baby is gevoeld.
+  profile: { toxo: '', diabetes: false }, meds: [], taken: {}, moves: [],
   // Noodkaart. remind: er is minstens één telefoon met herinneringen.
   card: null, remind: false,
   // Voor geboortekaartjes en doopsuiker.
@@ -129,6 +131,11 @@ export function cleanState(s) {
     questions: list(s.questions).filter(q => str(q.text)).map(q => ({ id: str(q.id, 60), text: str(q.text, 500), done: str(q.done, 60) || false })),
     card: isObj(s.card) ? Object.fromEntries(CARD.map(([k]) => [k, str(s.card[k], 500)])) : null,
     remind: s.remind === true,
+    profile: { toxo: ['ja', 'nee'].includes(s.profile?.toxo) ? s.profile.toxo : '', diabetes: s.profile?.diabetes === true },
+    meds: list(s.meds).filter(m => str(m.name) && isDate(m.since)).map(m => ({ id: str(m.id, 60), name: str(m.name, 100), dose: str(m.dose, 100), since: m.since,
+      times: [...new Set((Array.isArray(m.times) ? m.times : []).filter(t => /^([01]\d|2[0-3]):[0-5]\d$/.test(t)))].sort().slice(0, 4) })).filter(m => m.times.length),
+    taken: Object.fromEntries(Object.entries(isObj(s.taken) ? s.taken : {}).filter(([, v]) => v === true)),
+    moves: (Array.isArray(s.moves) ? s.moves : []).filter(t => Number.isFinite(t) && t > 0),
     bagItems: list(s.bagItems).map(i => ({ id: str(i.id, 60), title: str(i.title, 200), group: str(i.group, 20) })),
   };
 }

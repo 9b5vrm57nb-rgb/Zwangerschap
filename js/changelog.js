@@ -1,5 +1,12 @@
 // Nieuwste versie bovenaan. Het nummer moet gelijk zijn aan VERSION in sw.js.
 export const CHANGELOG = [
+  { version: '1.17', date: '2026-12-26', items: [
+    'Medicatie en vitamines: vink per dag af wat je genomen hebt.',
+    'De baby voelen: tik aan wanneer je de baby voelt en leer het gewone ritme kennen.',
+    'Klaar voor vertrek: bellen, route, koffer en noodkaart op één scherm. Vanaf week 36 ook bovenaan bij Week.',
+    'De voedingslijst past zich aan bij toxoplasmose en zwangerschapsdiabetes.',
+    'Elke week een tip voor de partner, en je dagboek als boekje in pdf.',
+  ] },
   { version: '1.16', date: '2026-12-24', items: [
     'Mag ik dit eten? is nagekeken en aangevuld met het advies van het FAVV, UZA, UZ Leuven en Gezond Leven.',
     'Strenger: kookham, droge ham en salami, kipcurry en gerookte makreel staan nu bij Liever niet.',

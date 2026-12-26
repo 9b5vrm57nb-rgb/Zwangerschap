@@ -1,7 +1,7 @@
 // Verhoog VERSION bij elke wijziging en beschrijf die in js/changelog.js.
-const VERSION = 'zwanger-1.16';
+const VERSION = 'zwanger-1.17';
 const FILES = ['./', 'style.css', 'manifest.webmanifest', 'fonts/familjen.woff2',
-  'js/app.js', 'js/baby.js', 'js/birth.js', 'js/changelog.js', 'js/data.js', 'js/calendar.js', 'js/compare.js', 'js/credits.js', 'js/db.js', 'js/food.js', 'js/health.js', 'js/icons.js', 'js/logic.js', 'js/names.js', 'js/push.js', 'js/reminders.js', 'js/sync.js', 'js/themes.js',
+  'js/app.js', 'js/baby.js', 'js/birth.js', 'js/book.js', 'js/changelog.js', 'js/data.js', 'js/calendar.js', 'js/compare.js', 'js/credits.js', 'js/db.js', 'js/food.js', 'js/health.js', 'js/icons.js', 'js/logic.js', 'js/meds.js', 'js/names.js', 'js/partner.js', 'js/push.js', 'js/reminders.js', 'js/sync.js', 'js/themes.js',
   'icons/180.png', 'icons/192.png', 'icons/512.png'];
 
 // Foto's bij de grootte van de baby. Eigen opslag, zodat ze niet bij elke versie opnieuw worden opgehaald.
@@ -52,7 +52,7 @@ async function remind() {
   const t = Date.now();
   try {
     shown = await store('readonly', s => s.get('getoond')) ?? {};
-    due = (await store('readonly', s => s.get('meldingen')) ?? []).filter(r => r.at <= t + 60000 && r.at > t - 129600000 && !shown[r.id]);
+    due = (await store('readonly', s => s.get('meldingen')) ?? []).filter(r => r.at <= t + 60000 && r.at > t - (r.keep ?? 129600000) && !shown[r.id]);
   } catch (e) { console.error(e); }
   // Kent deze telefoon de tekst nog niet, dan toch iets tonen: dat moet na elk seintje.
   const list = due.length ? due : [{ id: 'algemeen', page: 'afspraken', title: 'Er is een herinnering', body: 'Open de app om te kijken wat eraan komt.' }];

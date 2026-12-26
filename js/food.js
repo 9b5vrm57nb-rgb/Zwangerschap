@@ -105,11 +105,29 @@ export const FOODS = [
 ].map(([name, verdict, why, words]) => ({ name, verdict, why, words }));
 
 const plain = t => t.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+/* Op maat. Immuun zijn voor toxoplasmose verandert geen enkel oordeel: listeria blijft een risico.
+   Bij zwangerschapsdiabetes volgens UZ Gent (december 2026): toegevoegde suikers vermijden, koolhydraten spreiden. */
+const TOXO = new Set(['Américain préparé', 'Biefstuk, rosé of saignant', 'Carpaccio', 'Parmaham en andere gedroogde ham', 'Salami en andere droge worst', 'Groenten, rauw', 'Fruit', 'Barbecue', 'Wild', 'Kebab, durum of pita']);
+const SUGAR = 'Vermijd dit bij zwangerschapsdiabetes: de toegevoegde suiker komt snel in je bloed.';
+const DIABETES = {
+  'Frisdrank en fruitsap': ['nee', 'Vermijd dit bij zwangerschapsdiabetes, ook puur fruitsap. Water is de beste keuze.'],
+  Cola: ['nee', 'Vermijd gewone cola bij zwangerschapsdiabetes. Zero kan, maar telt mee voor de cafeïne.'],
+  Chocolade: ['nee', SUGAR], Honing: ['nee', SUGAR], 'Ijs uit de winkel': ['nee', SUGAR], Chocomousse: ['nee', SUGAR],
+  Fruit: ['op', 'Bij zwangerschapsdiabetes: één portie per keer, bijvoorbeeld als tussendoortje. Fruit bevat vruchtensuiker.'],
+  'Melk, gepasteuriseerd of UHT': ['op', 'Bij zwangerschapsdiabetes telt melk mee, want ze bevat melksuiker. Kies natuur, zonder toegevoegde suiker.'],
+};
+export function forProfile(f, { toxo = '', diabetes = false } = {}) {
+  const sweet = diabetes && DIABETES[f.name], notes = [];
+  if (sweet) notes.push(sweet[1]);
+  if (toxo === 'nee' && TOXO.has(f.name)) notes.push('Extra belangrijk voor jou, want je bent niet immuun voor toxoplasmose.');
+  return { ...f, verdict: sweet ? sweet[0] : f.verdict, notes };
+}
+
 // Elk getypt woord moet voorkomen. Eerst wat in de naam met dat woord begint, dan in de zoekwoorden, dan midden in een woord.
-export function searchFood(query, verdict) {
+export function searchFood(query, verdict, profile) {
   const q = plain(query).split(/\s+/).filter(Boolean);
   const starts = (text, w) => text.split(/[^a-z0-9]+/).some(x => x.startsWith(w));
-  const hits = FOODS.filter(f => !verdict || f.verdict === verdict)
+  const hits = FOODS.map(f => forProfile(f, profile)).filter(f => !verdict || f.verdict === verdict)
     .map(f => ({ f, name: plain(f.name), all: plain(`${f.name} ${f.words}`) }))
     .filter(x => q.every(w => x.all.includes(w)))
     .map(x => ({ ...x, rank: q.every(w => starts(x.name, w)) ? 3 : q.every(w => x.name.includes(w) && w.length > 3) ? 2 : q.every(w => starts(x.all, w)) ? 1 : 0 }));

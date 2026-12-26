@@ -9,6 +9,9 @@ const kept = () => { try { return JSON.parse(localStorage.getItem(KEEP)) ?? {}; 
 const keep = x => localStorage.setItem(KEEP, JSON.stringify({ ...kept(), ...x }));
 
 export const possible = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+// Medicatieherinneringen: alleen op de telefoon die ze aanzet.
+export const medsOn = () => isOn() && !!kept().medicatie;
+export const setMeds = on => keep({ medicatie: on, eigen: null });
 export const isOn = () => possible() && Notification.permission === 'granted' && !!kept().adres;
 const bytes = s => Uint8Array.from(atob(s.replaceAll('-', '+').replaceAll('_', '/')), c => c.charCodeAt(0));
 
@@ -49,11 +52,11 @@ export async function write(list) {
   const text = JSON.stringify(list);
   if (text === written) return;
   written = text;
-  const past = (await db.loadReminders()).filter(r => r.at <= Date.now() && r.at > Date.now() - 129600000 && !list.some(x => x.id === r.id));
+  const past = (await db.loadReminders()).filter(r => r.at <= Date.now() && r.at > Date.now() - (r.keep ?? 129600000) && !list.some(x => x.id === r.id));
   await db.saveReminders([...past, ...list]);
 }
 // Na een geslaagde ronde gelijklopen: tijdstippen doorgeven, en het meldadres als dat is veranderd.
-export async function publish(secret, list) {
+export async function publish(secret, list, own) {
   if (isOn()) {
     const { endpoint } = await subscribe();
     const old = kept().adres;
@@ -65,7 +68,15 @@ export async function publish(secret, list) {
       if (endpoint !== old) await rpc('koppel_adres', await keysFor(secret), { p_adres: old, p_aan: false });
     }
   }
+  await publishOwn(secret, own);
   const times = [...new Set(list.map(r => r.at))].slice(0, 200), text = `${secret.slice(0, 6)}:${times.join()}`;
   if (kept().tijden === text) return;
   if (await rpc('koppel_tijden', await keysFor(secret), { p_tijden: times })) keep({ tijden: text });
+}
+async function publishOwn(secret, own) {
+  if (!isOn()) return;
+  const times = kept().medicatie ? [...new Set(own.map(r => r.at))].slice(0, 200) : [], text = times.join();
+  if ((kept().eigen ?? '-') === text || (!times.length && kept().eigen === undefined)) return;
+  const done = await rpc('koppel_tijden_eigen', await keysFor(secret), { p_adres: kept().adres, p_tijden: times });
+  if (done) keep({ eigen: text }); else checked = false; // de server kent dit adres niet meer: volgende ronde opnieuw aanmelden
 }

@@ -12,6 +12,8 @@ import { CREDITS } from './credits.js';
 import { THEMES, themeNow, setTheme, applyTheme } from './themes.js';
 import * as R from './reminders.js';
 import * as P from './push.js';
+import * as M from './meds.js';
+import { partnerTip } from './partner.js';
 import { icon } from './icons.js';
 import { icsFor } from './calendar.js';
 import { CHANGELOG } from './changelog.js';
@@ -51,6 +53,8 @@ const when = iso => `${fmt(iso, { weekday: 'long', day: 'numeric', month: 'long'
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const now = () => L.gestation(S.due, L.localISO());
 const isBorn = date => S.baby && K.ageDays(S.baby.born, date) >= 0;
+// Herinneringen voor deze telefoon: die van jullie samen, en medicatie als die hier aan staat.
+const allReminders = () => [...R.reminders(S), ...(P.medsOn() ? M.medReminders(S) : [])].sort((a, b) => a.at - b.at);
 const recent = () => L.localMinute(new Date(Date.now() - R.GRACE));
 const upcoming = () => R.nextAppointment(S, recent());
 const byTime = (a, b) => (a.when < b.when ? -1 : 1);
@@ -174,7 +178,8 @@ function viewWeek() {
   return [
     h('header', { class: 'weekhead' }, h('h1', {}, `${plural(g.week, 'week', 'weken')} en ${plural(g.day, 'dag', 'dagen')}`), h('p', { class: 'soft' }, countdown)),
     tape(current, w),
-    near && h('ul', { class: 'lines urgentline' }, pageLine('ween', S.running ? 'Er loopt een wee' : 'Weeën timen', S.running ? 'Tik om te stoppen' : 'En lezen wanneer je belt')),
+    near && h('ul', { class: 'lines urgentline' }, pageLine('ween', S.running ? 'Er loopt een wee' : 'Weeën timen', S.running ? 'Tik om te stoppen' : 'En lezen wanneer je belt'),
+      pageLine('vertrek', 'Klaar voor vertrek', 'Bellen, route, koffer en noodkaart')),
     h('section', {},
       h('div', { class: 'row' }, h('h2', {}, `Week ${w}`),
         w !== current && h('button', { class: 'quiet', onclick: () => { shownWeek = null; render(); } }, 'Naar deze week')),
@@ -184,10 +189,12 @@ function viewWeek() {
         w >= 4 && [h('h3', {}, w > 40 ? 'Zo lang als, of net iets langer' : size ? 'Ongeveer zo lang als' : 'Ongeveer zo groot als'),
           h('ul', { class: 'compare' }, compareFor(w).map(x => h('li', {}, h('img', { src: x.photo, alt: '', width: 240, height: 240 }), h('span', {}, x.name))))],
         h('h3', {}, 'De baby'), h('p', {}, baby),
-        h('h3', {}, 'Jij'), h('p', {}, you))),
+        h('h3', {}, 'Jij'), h('p', {}, you),
+        partnerTip(w) && w >= 4 && [h('h3', {}, S.me === 'b' ? 'Voor jou als partner' : 'Voor de partner'), h('p', {}, partnerTip(w))])),
     h('section', {}, h('h2', {}, 'Wat komt eraan'),
       h('ul', { class: 'lines' },
         next ? pageLine('afspraken', next.title, when(next.when)) : pageLine('afspraken', 'Nog geen afspraak', 'Voeg je volgende raadpleging toe'),
+        S.meds.length > 0 && pageLine('medicatie', 'Medicatie en vitamines', medSummary()),
         iconLine('vragen', 'Vraag opschrijven', R.openQuestions(S).length ? `${plural(R.openQuestions(S).length, 'vraag', 'vragen')} voor je volgende afspraak` : 'Voor je volgende afspraak', () => editQuestion()),
         pageLine('regelen', todo.length ? `${plural(todo.length, 'ding', 'dingen')} te regelen` : 'Alles van nu is geregeld', todo.length ? `Bijvoorbeeld: ${todo[0].title.replace(/^./, c => c.toLowerCase())}` : 'Kijk wat er later komt'))),
     g.days >= 245 && h('section', {}, h('h2', {}, 'Is je baby geboren?'), h('p', {}, 'Dan schakelt de app over naar voeding, slaap en groei.'),
@@ -370,6 +377,25 @@ async function editDiary(d) {
   });
 }
 
+async function buildBook(e) {
+  const button = e.currentTarget, items = [...S.diary].sort((a, b) => (a.date === b.date ? (a.id < b.id ? -1 : 1) : a.date < b.date ? -1 : 1));
+  button.disabled = true;
+  try {
+    const { makeBook } = await import('./book.js');
+    const entries = [];
+    for (const d of items) {
+      const g = L.gestation(S.due, d.date);
+      entries.push({ date: longDate(d.date), label: isBorn(d.date) ? `${K.ageText(S.baby.born, d.date)} oud` : g.days >= 0 && g.week <= 42 ? `week ${g.week}` : '', text: d.text, photo: d.photo ? await db.getPhoto(Y.photoKey(d)) : null });
+    }
+    const first = longDate(items[0].date), last = longDate(items.at(-1).date);
+    const { blob, pages } = await makeBook({ title: 'Ons dagboek', sub: first === last ? first : `${first} tot ${last}`, entries, onPage: n => { button.textContent = `Bezig, bladzijde ${n}`; } });
+    const file = new File([blob], `dagboek-${L.localISO()}.pdf`, { type: 'application/pdf' });
+    // Delen mag alleen meteen na een tik, daarom een tweede knop.
+    panel('Je boekje is klaar', () => [h('p', { class: 'gap' }, `${plural(pages, 'bladzijde', 'bladzijden')}, ${(blob.size / 1e6).toFixed(1).replace('.', ',')} MB. Het bestand is niet versleuteld.`),
+      h('button', { class: 'primary', onclick: async () => { if (await giveFile(file)) toast('Boekje bewaard.'); } }, 'Bewaren of delen')]);
+  } catch (err) { console.error(err); toast('Het boekje is niet gemaakt. Probeer het opnieuw.'); } finally { button.disabled = false; button.textContent = 'Boekje maken'; }
+}
+
 function viewDiary() {
   const items = [...S.diary].sort((a, b) => (a.date === b.date ? (a.id < b.id ? 1 : -1) : a.date < b.date ? 1 : -1));
   return [
@@ -383,6 +409,8 @@ function viewDiary() {
           h('button', { class: 'quiet', 'aria-label': `${longDate(d.date)} wijzigen`, onclick: () => editDiary(d) }, 'Wijzigen')),
         img, d.text && h('p', { class: 'pre' }, d.text));
     })) : h('p', { class: 'empty' }, 'Bewaar hier wat jullie niet willen vergeten. Maak bijvoorbeeld elke vier weken een foto op dezelfde plek.'),
+    items.length > 0 && h('section', {}, h('h2', {}, 'Als boekje'), h('p', {}, 'Alle teksten en foto’s in één pdf, om te bewaren of af te drukken op A5.'),
+      h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: buildBook }, 'Boekje maken'))),
   ];
 }
 
@@ -558,11 +586,28 @@ function viewCredits() {
 /* ---------- eten ---------- */
 
 let foodQuery = '', foodVerdict = '';
+function editProfile() {
+  const { toxo, diabetes } = S.profile;
+  sheet('Lijst op maat', [
+    field('Ben je immuun voor toxoplasmose?', h('select', { name: 'toxo' }, [['', 'Dat weet ik niet'], ['nee', 'Nee, niet immuun'], ['ja', 'Ja, immuun']].map(([v, t]) => h('option', { value: v, selected: v === toxo }, t))), 'Dat staat in de uitslag van je eerste bloedonderzoek. Vraag het aan je gynaecoloog of vroedvrouw.'),
+    h('div', { class: 'checks plain' }, h('label', {}, h('input', { type: 'checkbox', name: 'diabetes', checked: diabetes }), h('span', {}, 'Ik heb zwangerschapsdiabetes'))),
+  ], { save: f => change(s => { s.profile = { toxo: f.elements.toxo.value, diabetes: f.elements.diabetes.checked }; }) });
+}
+function profileBox() {
+  const { toxo, diabetes } = S.profile;
+  if (!toxo && !diabetes) return h('ul', { class: 'lines' }, iconLine('gezond', 'Pas de lijst aan jou aan', 'Toxoplasmose en zwangerschapsdiabetes', editProfile));
+  return h('div', { class: 'advice' },
+    toxo === 'ja' && h('span', {}, 'Je bent immuun voor toxoplasmose. Was en verhit alles toch even goed: listeria blijft een risico, dus de oordelen in de lijst veranderen niet.'),
+    toxo === 'nee' && h('span', {}, 'Je bent niet immuun voor toxoplasmose. Bij rauw vlees en ongewassen groenten staat daarom een extra zin.'),
+    diabetes && h('span', {}, 'Zwangerschapsdiabetes: vermijd toegevoegde suikers, kies volle granen en verdeel het eten over drie maaltijden en drie of vier tussendoortjes. Eet niet zo weinig mogelijk koolhydraten. Het schema van je diëtist gaat altijd voor.'),
+    h('button', { class: 'quiet', onclick: editProfile }, 'Aanpassen'));
+}
+
 function viewFood() {
   const results = h('div', { 'aria-live': 'polite' });
   const show = () => {
-    const list = F.searchFood(foodQuery, foodVerdict);
-    results.replaceChildren(list.length ? h('ul', { class: 'items' }, list.map(f => h('li', { class: 'item food' }, h('div', { class: 'row' }, h('h3', {}, f.name), h('span', { class: `verdict ${f.verdict}` }, F.VERDICTS[f.verdict])), h('p', {}, f.why))))
+    const list = F.searchFood(foodQuery, foodVerdict, S.profile);
+    results.replaceChildren(list.length ? h('ul', { class: 'items' }, list.map(f => h('li', { class: 'item food' }, h('div', { class: 'row' }, h('h3', {}, f.name), h('span', { class: `verdict ${f.verdict}` }, F.VERDICTS[f.verdict])), h('p', {}, f.why), f.notes.map(n => h('p', { class: 'fornote' }, n)))))
       : h('p', { class: 'empty' }, 'Dit staat niet in de lijst. Dat zegt niets over of het veilig is: vraag het aan je vroedvrouw, arts of apotheker.'));
   };
   const input = h('input', { type: 'search', value: foodQuery, 'aria-label': 'Zoek eten of drinken', placeholder: 'Bijvoorbeeld feta of sushi', autocomplete: 'off', oninput: () => { foodQuery = input.value; show(); } });
@@ -574,10 +619,11 @@ function viewFood() {
   show();
   return [
     pageHead('Mag ik dit eten?'),
+    profileBox(),
     h('div', { class: 'field search' }, input),
     h('div', { class: 'choices', role: 'group', 'aria-label': 'Filter' }, choices),
     results,
-    h('p', { class: 'fine' }, 'Bronnen geven soms verschillend advies; hier staat dan het strengste. Heb je zwangerschapsdiabetes of een ander dieet, volg dan je arts. Iets verkeerds gegeten? Meestal gebeurt er niets, maar bel je arts bij koorts of als je je ziek voelt. ', `Nagekeken op ${longDate(F.FOOD_CHECKED)}. Bronnen: `,
+    h('p', { class: 'fine' }, 'Bronnen geven soms verschillend advies; hier staat dan het strengste. Volg je een ander dieet, luister dan naar je arts. Iets verkeerds gegeten? Meestal gebeurt er niets, maar bel je arts bij koorts of als je je ziek voelt. ', `Nagekeken op ${longDate(F.FOOD_CHECKED)}. Bronnen: `,
       F.FOOD_SOURCES.map(([name, url], i) => [i > 0 && ', ', h('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, name)]), '.'),
   ];
 }
@@ -1015,6 +1061,110 @@ function viewContractions() {
 
 /* ---------- instellingen en kopie ---------- */
 
+/* ---------- medicatie ---------- */
+
+const MED_REMINDERS = false; // aanzetten zodra supabase/meldingen_eigen.sql op de server staat
+function medSummary() {
+  if (!S.meds.length) return 'Afvinken per dag';
+  const list = M.dosesOn(S, L.localISO()), done = list.filter(d => d.done).length;
+  return !list.length ? 'Vandaag niets' : done === list.length ? 'Vandaag alles genomen' : `Vandaag ${done} van de ${list.length} genomen`;
+}
+function editMed(m) {
+  const times = m?.times ?? ['08:00'];
+  sheet(m ? 'Medicatie wijzigen' : 'Medicatie toevoegen', [
+    field('Wat', h('input', { name: 'name', required: true, maxlength: 100, value: m?.name ?? '', placeholder: 'Bijvoorbeeld vitamine D', autocomplete: 'off' })),
+    field('Hoeveel', h('input', { name: 'dose', maxlength: 100, value: m?.dose ?? '', placeholder: 'Bijvoorbeeld 1 pil', autocomplete: 'off' })),
+    h('div', { class: 'times' }, [0, 1, 2, 3].map(i => field(i ? `Uur ${i + 1}` : 'Hoe laat', h('input', { type: 'time', name: `t${i}`, required: i === 0, value: times[i] ?? '' })))),
+    h('p', { class: 'soft' }, 'Neem je het maar één keer per dag, laat de andere uren dan leeg.'),
+  ], {
+    save: f => {
+      const list = [...new Set([0, 1, 2, 3].map(i => f.elements[`t${i}`].value.slice(0, 5)).filter(Boolean))].sort();
+      if (!val(f, 'name') || !list.length) return false;
+      return change(s => { s.meds = [...s.meds.filter(x => x.id !== m?.id), { id: m?.id ?? newId(), name: val(f, 'name'), dose: val(f, 'dose'), since: m?.since ?? L.localISO(), times: list }]; });
+    },
+    remove: m && (() => confirm(`${m.name} van de lijst halen? Stop nooit met medicatie zonder je arts te vragen.`) && change(s => { s.meds = s.meds.filter(x => x.id !== m.id); })),
+  });
+}
+function viewMeds() {
+  const today = L.localISO(), list = M.dosesOn(S, today);
+  const week = [1, 2, 3, 4, 5, 6, 7].map(i => L.addDays(today, -i)).map(iso => [iso, M.dosesOn(S, iso)]).filter(([, l]) => l.length);
+  const tick = d => h('li', { class: 'row packrow' }, h('label', {}, h('input', { type: 'checkbox', checked: d.done, onchange: e => {
+    const on = e.target.checked;
+    change(s => { if (on) s.taken[d.key] = true; else delete s.taken[d.key]; });
+  } }), h('span', {}, h('b', {}, d.med.name), h('small', {}, [d.time, d.med.dose].filter(Boolean).join(', ')))));
+  return [
+    pageHead('Medicatie en vitamines', h('button', { class: 'primary', onclick: () => editMed() }, 'Toevoegen')),
+    S.meds.length ? [
+      list.length > 0 && h('section', {}, h('h2', {}, 'Vandaag'), h('ul', { class: 'names' }, list.map(tick))),
+      MED_REMINDERS && h('section', {}, h('ul', { class: 'lines' }, iconLine('bel', 'Herinner mij', P.medsOn() ? 'Aan op deze telefoon' : 'Uit op deze telefoon', toggleMeds))),
+      week.length > 0 && h('details', { class: 'fold' }, h('summary', {}, 'Vorige dagen'), week.map(([iso, l]) => h('section', {}, h('h3', {}, fmt(iso, { weekday: 'long', day: 'numeric', month: 'long' })), h('ul', { class: 'names' }, l.map(tick))))),
+      h('section', {}, h('h2', {}, 'Je lijst'), h('ul', { class: 'names' }, [...S.meds].sort((a, b) => a.name.localeCompare(b.name, 'nl')).map(m => h('li', { class: 'row' }, h('span', {}, m.name, h('small', {}, [m.dose, m.times.join(' en ')].filter(Boolean).join(', '))),
+        h('button', { class: 'quiet', 'aria-label': `${m.name} wijzigen`, onclick: () => editMed(m) }, 'Wijzigen'))))),
+    ] : h('p', { class: 'empty' }, 'Zet hier wat je elke dag neemt, zoals foliumzuur, vitamine D of ijzer. Dan vink je het per dag af.'),
+    h('p', { class: 'fine' }, 'Neem of stop niets zonder je arts, vroedvrouw of apotheker te vragen, ook geen vitamines of middelen zonder voorschrift. Een dosis vergeten? Kijk in de bijsluiter of bel je apotheker, en neem niet zomaar dubbel.'),
+  ];
+}
+async function toggleMeds() {
+  if (P.medsOn()) P.setMeds(false);
+  else if (!S.sync || !P.isOn()) { toast('Zet eerst herinneringen aan op deze telefoon.'); openReminders(); return; } else P.setMeds(true);
+  render(); syncSoon();
+  toast(P.medsOn() ? 'Je krijgt op deze telefoon een melding als het tijd is.' : 'Geen meldingen meer voor medicatie.');
+}
+
+/* ---------- de baby voelen ---------- */
+
+const timeOf = t => L.localMinute(new Date(t)).slice(11);
+const movesOn = iso => M.moments(S.moves.filter(t => L.localISO(new Date(t)) === iso));
+function moveSummary() {
+  const last = S.moves.length ? Math.max(...S.moves) : 0;
+  return last ? `Laatst om ${timeOf(last)}${L.localISO(new Date(last)) === L.localISO() ? '' : ` op ${fmt(L.localISO(new Date(last)), { day: 'numeric', month: 'long' })}`}` : 'Leer het ritme van je baby kennen';
+}
+function viewMoves() {
+  const today = L.localISO(), list = movesOn(today), p = M.pattern(S.moves), week = now().week;
+  const top = p && Math.max(...p.counts);
+  const earlier = [1, 2, 3, 4, 5, 6, 7].map(i => L.addDays(today, -i)).map(iso => [iso, movesOn(iso)]).filter(([, l]) => l.length);
+  return [
+    pageHead('De baby voelen'),
+    h('div', { class: 'advice urgent' }, h('b', {}, 'Beweegt je baby duidelijk minder dan je gewend bent? Bel meteen.'),
+      h('span', {}, 'Ga niet eerst tellen of afwachten, ook niet ’s nachts. Bellen mag altijd.'), callButton()),
+    h('button', { class: 'timer', onclick: () => change(s => { s.moves.push(Date.now()); }) }, h('b', {}, 'Ik voel de baby'), h('span', {}, list.length ? `Vandaag ${plural(list.length, 'keer', 'keer')}, laatst om ${timeOf(list.at(-1).end)}` : 'Tik als je iets voelt')),
+    week < 20 && h('p', { class: 'soft gap' }, 'Voel je nog niets? Dat is vóór week 20 heel gewoon.'),
+    p ? h('section', {}, h('h2', {}, 'Wanneer je de baby meestal voelt'),
+      h('ul', { class: 'bars' }, M.BLOCKS.map((b, i) => { const bar = h('span', { class: 'bar' }); bar.style.width = `${Math.round(p.counts[i] / top * 100)}%`; return h('li', {}, h('span', { class: 'soft' }, `${b} uur`), h('span', { class: 'track', 'aria-hidden': 'true' }, bar), h('span', {}, String(p.counts[i]))); })),
+      h('p', { class: 'soft spaced' }, `Uit ${p.days} dagen waarop je iets aantikte, in de laatste twee weken.`))
+      : h('p', { class: 'soft gap' }, 'Na drie dagen aantikken zie je hier op welke uren je de baby meestal voelt.'),
+    list.length > 0 && h('section', {}, h('h2', {}, 'Vandaag'), h('ul', { class: 'names' }, [...list].reverse().map(m => h('li', { class: 'row' }, h('span', {}, timeOf(m.start), m.n > 1 && h('small', {}, `${m.n} keer getikt`)),
+      h('button', { class: 'quiet', 'aria-label': `Moment van ${timeOf(m.start)} wissen`, onclick: () => change(s => { s.moves = s.moves.filter(t => t < m.start || t > m.end); }) }, 'Wis'))))),
+    earlier.length > 0 && h('details', { class: 'fold' }, h('summary', {}, 'Vorige dagen'), h('ul', { class: 'names' }, earlier.map(([iso, l]) => h('li', { class: 'row' }, h('span', {}, fmt(iso, { weekday: 'long', day: 'numeric', month: 'long' })), h('span', { class: 'soft' }, l.map(m => timeOf(m.start)).join(', ')))))),
+    h('p', { class: 'fine' }, 'Dit toont alleen wat je zelf aantikt. De app kan niet zien of het goed gaat met je baby. Vertrouw op je gevoel en bel bij twijfel. Bron: ',
+      h('a', { href: 'https://www.uzleuven.be/en/gynaecology-and-obstetrics/obstetrics/pregnancy/when-contact-hospital-during-pregnancy', target: '_blank', rel: 'noopener noreferrer' }, 'UZ Leuven'), '.'),
+  ];
+}
+
+/* ---------- klaar voor vertrek ---------- */
+
+const routeUrl = address => (/iPhone|iPad|Macintosh/.test(navigator.userAgent) ? 'https://maps.apple.com/?daddr=' : 'https://www.google.com/maps/dir/?api=1&destination=') + encodeURIComponent(address);
+function viewLeave() {
+  const address = S.card?.address, { total, packed } = B.bagCount(S);
+  const missing = [
+    !S.phone && ['bellen', 'Nummer van het verloskwartier', 'Dan bel je met één tik', openSettings],
+    !S.callRule && ['vragen', 'Afspraak over wanneer jullie bellen', 'Vraag het aan je gynaecoloog of vroedvrouw', openSettings],
+    !address && ['vertrek', 'Adres van het ziekenhuis', 'Voor de route', editCard],
+    !S.card && ['nood', 'Noodkaart', 'Bloedgroep, allergieën, nummers', editCard],
+  ].filter(Boolean);
+  return [
+    pageHead('Klaar voor vertrek'),
+    h('div', { class: 'advice' }, h('b', {}, 'Bel altijd eerst het verloskwartier.'), S.callRule && h('span', { class: 'pre' }, `Jullie afspraak: ${S.callRule}`), callButton(),
+      address && h('a', { class: 'primary', href: routeUrl(address), target: '_blank', rel: 'noopener noreferrer' }, 'Route naar het ziekenhuis')),
+    h('section', {}, h('h2', {}, 'Bij de hand'), h('ul', { class: 'lines' }, pageLine('ween', 'Weeën timen', 'En lezen wanneer je belt'),
+      pageLine('koffer', 'Ziekenhuiskoffer', packed === total ? 'Alles is ingepakt' : `Nog ${total - packed} in te pakken`),
+      pageLine('nood', 'Noodkaart', cardSummary()), pageLine('plan', 'Geboorteplan', planSummary()))),
+    missing.length > 0 && h('section', {}, h('h2', {}, 'Nog in te vullen'), h('ul', { class: 'lines' }, missing.map(m => iconLine(...m)))),
+    h('section', {}, h('h2', {}, 'Bel altijd direct als'), callRows(CALL_NOW), h('p', {}, 'Is er direct levensgevaar? Bel ', h('a', { href: 'tel:112' }, '112'), '.')),
+    address && h('p', { class: 'fine' }, 'De route opent in de kaartenapp van je telefoon. Die krijgt dan het adres van het ziekenhuis.'),
+  ];
+}
+
 /* ---------- meer ---------- */
 
 const callRows = list => h('ul', { class: 'bullets' }, list.map(x => h('li', {}, x[0].toUpperCase() + x.slice(1))));
@@ -1051,7 +1201,7 @@ function cardLines() {
   return [
     ...L.CARD.slice(0, 2), ['now', S.baby ? 'Bevallen' : 'Zwanger'], ...L.CARD.slice(2),
   ].map(([k, label]) => [label, k === 'now' ? (S.baby ? longDate(S.baby.born.slice(0, 10)) : `${plural(g.week, 'week', 'weken')} en ${plural(g.day, 'dag', 'dagen')}, uitgerekend op ${longDate(S.due)}`)
-    : k === 'born' && c[k] ? longDate(c[k]) : c[k]]).filter(([, v]) => v);
+    : k === 'born' && c[k] ? longDate(c[k]) : k === 'meds' && !c[k] ? S.meds.map(m => [m.name, m.dose].filter(Boolean).join(' ')).join(', ') : c[k]]).filter(([, v]) => v);
 }
 function viewCard() {
   const c = S.card;
@@ -1074,10 +1224,10 @@ function viewMore() {
     h('header', { class: 'top' }, h('h1', {}, 'Meer')),
     S.baby ? [
       rows('De baby', pageLine('groei', 'Groei', 'Gewicht, lengte en hoofdomtrek'), pageLine('bellen', 'Wanneer bel je een arts?', 'Voor de baby en voor wie bevallen is'), pageLine('weetjes', 'Goed om te weten', 'Drinken en veilig slapen')),
-      rows('Samen', pageLine('nood', 'Noodkaart', cardSummary()), cards),
+      rows('Samen', pageLine('medicatie', 'Medicatie en vitamines', medSummary()), pageLine('nood', 'Noodkaart', cardSummary()), cards),
     ] : [
-      rows('Gezondheid', pageLine('bellen', 'Wanneer bel je?', 'Wanneer je niet mag wachten'), pageLine('nood', 'Noodkaart', cardSummary()), pageLine('ween', 'Weeën', 'Timen hoe vaak ze komen'), pageLine('gezond', 'Klachten en gewicht', healthSummary()), pageLine('eten', 'Mag ik dit eten?', 'Zoek eten en drinken op')),
-      rows('Voorbereiden', pageLine('namen', 'Babynamen', namesSummary()), pageLine('plan', 'Geboorteplan', planSummary()), pageLine('koffer', 'Ziekenhuiskoffer', bagSummary()), cards),
+      rows('Gezondheid', pageLine('bellen', 'Wanneer bel je?', 'Wanneer je niet mag wachten'), pageLine('nood', 'Noodkaart', cardSummary()), pageLine('ween', 'Weeën', 'Timen hoe vaak ze komen'), pageLine('bewegen', 'De baby voelen', moveSummary()), pageLine('medicatie', 'Medicatie en vitamines', medSummary()), pageLine('gezond', 'Klachten en gewicht', healthSummary()), pageLine('eten', 'Mag ik dit eten?', 'Zoek eten en drinken op')),
+      rows('Voorbereiden', pageLine('vertrek', 'Klaar voor vertrek', 'Alles voor als het begint'), pageLine('namen', 'Babynamen', namesSummary()), pageLine('plan', 'Geboorteplan', planSummary()), pageLine('koffer', 'Ziekenhuiskoffer', bagSummary()), cards),
     ],
     rows('Instellingen',
       iconLine('datum', S.baby ? 'Telefoonnummer' : 'Datum en telefoonnummer', S.baby ? 'Van je vroedvrouw of materniteit' : `Uitgerekend op ${longDate(S.due)}`, openSettings),
@@ -1273,7 +1423,7 @@ async function syncNow() {
     const result = await Y.syncOnce(store);
     if (result === 'vol' && syncError !== 'vol') toast('De online opslag is vol. Nieuwe wijzigingen gaan niet meer naar de andere telefoon. Haal wat foto’s uit het dagboek.');
     syncError = result === 'vol' ? 'vol' : '';
-    if (result !== 'weg' && S.remind && S.sync?.secret === secret) await P.publish(secret, R.reminders(S));
+    if (result !== 'weg' && S.remind && S.sync?.secret === secret) await P.publish(secret, R.reminders(S), M.medReminders(S));
     if (result === 'weg' && S.sync?.secret === secret) {
       await unlink();
       toast('De koppeling is gestopt. Alles staat nog op deze telefoon.');
@@ -1419,14 +1569,14 @@ function render() {
   nav.hidden = !S.due;
   if (!S.due) { main.replaceChildren(viewStart(), versionLine()); return; }
   // Na de geboorte vervallen Week en Weeën, ook als de andere telefoon dat net heeft ingesteld.
-  const other = S.baby ? { week: 'baby', ween: 'baby' } : { baby: 'week', groei: 'week', weetjes: 'week' };
+  const other = S.baby ? { week: 'baby', ween: 'baby', bewegen: 'baby', vertrek: 'baby' } : { baby: 'week', groei: 'week', weetjes: 'week' };
   tab = other[tab] ?? tab;
   cameFrom = other[cameFrom] ?? cameFrom;
-  const views = { baby: viewBaby, groei: viewGrowth, week: viewWeek, afspraken: viewAppointments, regelen: viewTasks, dagboek: viewDiary, ween: viewContractions, namen: viewNames, plan: viewPlan, koffer: viewBag, gezond: viewHealth, eten: viewFood, kaartjes: viewGuests, fotos: viewCredits, meer: viewMore, bellen: viewCall, weetjes: viewTips, nood: viewCard };
+  const views = { baby: viewBaby, groei: viewGrowth, week: viewWeek, afspraken: viewAppointments, regelen: viewTasks, dagboek: viewDiary, ween: viewContractions, namen: viewNames, plan: viewPlan, koffer: viewBag, gezond: viewHealth, eten: viewFood, kaartjes: viewGuests, fotos: viewCredits, meer: viewMore, bellen: viewCall, weetjes: viewTips, nood: viewCard, medicatie: viewMeds, bewegen: viewMoves, vertrek: viewLeave };
   main.replaceChildren(...[views[tab]()].flat(Infinity).filter(Boolean));
   main.querySelectorAll('details').forEach(d => { d.open = opened.includes(foldKey(d)); });
   nav.replaceChildren(...tabs().map(([id, label]) => h('button', { 'aria-current': id === (isTab(tab) ? tab : cameFrom) ? 'page' : null, onclick: () => go(id) }, icon(id), label)));
-  if (S.sync) P.write(R.reminders(S)).catch(console.error);
+  if (S.sync) P.write(allReminders()).catch(console.error);
   const strip = main.querySelector('.tape');
   if (strip) {
     const m = strip.querySelector('[aria-pressed="true"]');
@@ -1449,12 +1599,12 @@ document.addEventListener('visibilitychange', () => {
 try {
   S = Y.relearn({ ...L.emptyState(), ...(await db.loadState()) });
   const asked = new URLSearchParams(location.search).get('open');
-  if (asked) { history.replaceState(null, '', './'); if (S.due && isTab(asked)) tab = asked; }
+  if (asked) { history.replaceState(null, '', './'); if (S.due && (isTab(asked) || asked === 'medicatie')) tab = asked; }
   render();
   syncSoon();
 } catch (e) {
   console.error(e);
   main.replaceChildren(h('p', { class: 'empty' }, 'De opslag op dit toestel is niet bereikbaar. Gebruik geen privévenster en open de app opnieuw.'));
 }
-navigator.serviceWorker?.addEventListener('message', e => { if (S.due && isTab(e.data?.open) && !document.querySelector('dialog')) go(e.data.open); });
+navigator.serviceWorker?.addEventListener('message', e => { if (S.due && (isTab(e.data?.open) || e.data?.open === 'medicatie') && !document.querySelector('dialog')) go(e.data.open); });
 if ('serviceWorker' in navigator) watchUpdates().catch(console.error);
